@@ -3,6 +3,8 @@
 /// Cumulative work counts, excluding construction before statistics are enabled.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct WorkStatistics {
+    /// The session has completed the rev10 control-ring confirmation.
+    pub control_ring: bool,
     /// Calls to the bounded service turn.
     pub service_turns: u64,
     /// Actual readiness waits, excluding immediately runnable work.
@@ -33,6 +35,9 @@ impl<R: super::ContentRenderer> super::ShellService<R> {
 
     /// Snapshot the counters on the service owner thread.
     pub fn work_statistics(&self) -> Option<WorkStatistics> {
-        self.statistics
+        self.statistics.map(|mut stats| {
+            stats.control_ring = self.connection.uses_control_ring();
+            stats
+        })
     }
 }

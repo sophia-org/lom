@@ -42,7 +42,7 @@ impl Reporter {
         }
         let usec = (time.tv_sec as u64).saturating_mul(1_000_000) + time.tv_nsec as u64 / 1000;
         println!(
-            "sophia_shell_work_stats schema=1 client=lom monotonic_usec={usec} final={} service_turns={} waits={} wait_expirations={} renders_started={} renders_completed={} uploads={} upload_bytes={} raster_reuses={}",
+            "sophia_shell_work_stats schema=1 client=lom monotonic_usec={usec} final={} service_turns={} waits={} wait_expirations={} renders_started={} renders_completed={} uploads={} upload_bytes={} raster_reuses={} control_ring={}",
             u8::from(final_record),
             stats.service_turns,
             stats.waits,
@@ -51,7 +51,8 @@ impl Reporter {
             stats.renders_completed,
             stats.uploads,
             stats.upload_bytes,
-            stats.raster_reuses
+            stats.raster_reuses,
+            stats.control_ring
         );
         self.next = Some(Instant::now() + Duration::from_secs(5));
         Ok(())

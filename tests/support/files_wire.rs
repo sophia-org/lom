@@ -214,6 +214,10 @@ impl Wire {
                 } else {
                     names.join("/")
                 };
+                if name == "control-ring-v1" {
+                    self.send(7, tag, &2u32.to_le_bytes()); // The legacy peer returns ENOENT.
+                    return;
+                }
                 let mut response = (names.len() as u16).to_le_bytes().to_vec();
                 for _ in &names {
                     response.extend(self.qid(&name));

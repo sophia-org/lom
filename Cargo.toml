@@ -58,13 +58,12 @@ tokio = { version = "1.50", features = ["rt", "sync"] }
 wgpu = { version = "28.0", default-features = false, features = ["vulkan", "wgsl", "std", "parking_lot"] }
 imaging_vello_cpu = "0.0.1"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
-# Published SDK revision 99b05e34 (owned ring fills 5d895652 plus parity docs)
-# on the cpu/owned-fill branch of sophia-desktop-sdk-rs; not merged to master.
-sophia-shell-protocol = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "99b05e345be34678128733bf0166ded85b06239a" }
-sophia-shell-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "99b05e345be34678128733bf0166ded85b06239a" }
-sophia-launch-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "99b05e345be34678128733bf0166ded85b06239a" }
-sophia-9p-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "99b05e345be34678128733bf0166ded85b06239a" }
-sophia-image-producer = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "99b05e345be34678128733bf0166ded85b06239a" }
+# A single signed SDK supplies session readiness, image custody and the panel carrier.
+sophia-shell-protocol = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "24a733bc4b6fb922a2423fd6cdd83e7b7f3c8c60" }
+sophia-shell-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "24a733bc4b6fb922a2423fd6cdd83e7b7f3c8c60" }
+sophia-launch-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "24a733bc4b6fb922a2423fd6cdd83e7b7f3c8c60" }
+sophia-9p-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "24a733bc4b6fb922a2423fd6cdd83e7b7f3c8c60" }
+sophia-image-producer = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "24a733bc4b6fb922a2423fd6cdd83e7b7f3c8c60" }
 
 [dev-dependencies]
 masonry_testing = { git = "https://github.com/linebender/xilem", rev = "b81d8d7a631849def6eeab282561439b963862e5", default-features = false }
