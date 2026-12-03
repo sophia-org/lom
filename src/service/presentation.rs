@@ -8,6 +8,7 @@ enum PresentationPhase {
     ResourceAccepted,
     DemandSent,
     PermitGranted,
+    AwaitPermitExpiry,
     CandidateSubmitted,
     RetireNeeded,
     Presented,
@@ -23,6 +24,7 @@ pub(super) struct PendingPresentation {
     upload_bytes: u64,
     candidate: u64,
     demand_id: u64,
+    early_demand_at: Option<Instant>,
     offer: Option<u64>,
     accepted: bool,
     permit: Option<ContentFramePermit>,
@@ -101,6 +103,7 @@ impl<R: ContentRenderer> ShellService<R> {
                 upload_bytes: 0,
                 candidate: 0,
                 demand_id: 0,
+                early_demand_at: None,
                 offer: None,
                 accepted: false,
                 permit: None,
@@ -242,6 +245,7 @@ impl<R: ContentRenderer> ShellService<R> {
             upload_bytes: 0,
             candidate: 0,
             demand_id: 0,
+            early_demand_at: None,
             offer: None,
             accepted: false,
             permit: None,
@@ -307,7 +311,9 @@ impl<R: ContentRenderer> ShellService<R> {
             PresentationPhase::AwaitRender => Ok(false),
             PresentationPhase::ResourceUnqueued => self.advance_resource_start(pending),
             PresentationPhase::ResourceAccepted => self.advance_demand_enqueue(pending),
-            PresentationPhase::PermitGranted => self.advance_candidate_enqueue(pending),
+            PresentationPhase::PermitGranted | PresentationPhase::AwaitPermitExpiry => {
+                self.advance_candidate_enqueue(pending)
+            }
             PresentationPhase::RetireNeeded => self.advance_retire_enqueue(pending),
             PresentationPhase::ImageOffered => self.advance_image_offered(pending),
             PresentationPhase::DemandSent => self.advance_demand(pending),
@@ -366,6 +372,9 @@ impl<R: ContentRenderer> ShellService<R> {
             .as_mut()
             .ok_or("upload lost its raster")?
             .pixels;
+        let single_cpu_image = !pending.update.tiled
+            && pending.update.jobs.len() == 1
+            && !matches!(pixels, RenderImage::Dma(_));
         let offered = match pixels {
             RenderImage::Cpu(pixels) => {
                 self.connection
@@ -448,6 +457,12 @@ impl<R: ContentRenderer> ShellService<R> {
                 pending.upload_bytes += byte_len as u64;
                 self.panels[pending.panel].resources[pending.slot_index].id = resource.id;
                 pending.offer = Some(offer);
+                if single_cpu_image && self.connection.uses_control_ring() {
+                    let sent_at = Instant::now();
+                    if self.enqueue_frame_demand(pending)? {
+                        pending.early_demand_at = Some(sent_at);
+                    }
+                }
                 pending.phase = PresentationPhase::ImageOffered;
                 pending.deadline = Instant::now() + RESPONSE_TIMEOUT;
                 Ok(true)
@@ -552,6 +567,10 @@ impl<R: ContentRenderer> ShellService<R> {
             pending.phase = PresentationPhase::AwaitRender;
             pending.deadline = Instant::now() + RESPONSE_TIMEOUT;
             Ok(true)
+        } else if pending.early_demand_at.is_some() {
+            pending.phase = PresentationPhase::DemandSent;
+            pending.deadline = Instant::now() + RESPONSE_TIMEOUT;
+            self.advance_demand(pending)
         } else {
             pending.phase = PresentationPhase::ResourceAccepted;
             self.advance_demand_enqueue(pending)
@@ -562,6 +581,15 @@ impl<R: ContentRenderer> ShellService<R> {
         &mut self,
         pending: &mut PendingPresentation,
     ) -> Result<bool, String> {
+        if !self.enqueue_frame_demand(pending)? {
+            return Ok(false);
+        }
+        pending.phase = PresentationPhase::DemandSent;
+        pending.deadline = Instant::now() + RESPONSE_TIMEOUT;
+        Ok(true)
+    }
+
+    fn enqueue_frame_demand(&mut self, pending: &mut PendingPresentation) -> Result<bool, String> {
         let panel = &self.panels[pending.panel];
         let record = ShellContentRecord::FrameDemand(ContentFrameDemand {
             grant: self.limits.grant,
@@ -581,8 +609,6 @@ impl<R: ContentRenderer> ShellService<R> {
             .next_demand
             .checked_add(1)
             .ok_or("demand identity exhausted")?;
-        pending.phase = PresentationPhase::DemandSent;
-        pending.deadline = Instant::now() + RESPONSE_TIMEOUT;
         Ok(true)
     }
 
@@ -596,9 +622,14 @@ impl<R: ContentRenderer> ShellService<R> {
         if permit.state != PERMIT_GRANTED || permit.reason != ContentReason::None as u16 {
             return Err(format!("frame demand was refused: {}", permit.reason));
         }
-        pending.deadline = pending
-            .deadline
-            .min(Instant::now() + Duration::from_millis(u64::from(permit.ttl_ms)));
+        if permit.grant != self.limits.grant || permit.permit_id == 0 || permit.ttl_ms == 0 {
+            return Err("frame permit has invalid authority or lifetime".into());
+        }
+        if pending.early_demand_at.is_none() {
+            pending.deadline = pending
+                .deadline
+                .min(Instant::now() + Duration::from_millis(u64::from(permit.ttl_ms)));
+        }
         pending.permit = Some(permit);
         pending.phase = PresentationPhase::PermitGranted;
         self.advance_candidate_enqueue(pending)
@@ -608,6 +639,40 @@ impl<R: ContentRenderer> ShellService<R> {
         &mut self,
         pending: &mut PendingPresentation,
     ) -> Result<bool, String> {
+        if let Some(sent_at) = pending.early_demand_at {
+            let permit = pending
+                .permit
+                .as_ref()
+                .ok_or("early demand lost its permit")?;
+            let ended = self.take_pending(|record| {
+                matches!(record,
+                ShellContentRecord::FramePermit(value)
+                    if value.output == permit.output && value.demand_id == permit.demand_id)
+            });
+            if let Some(ShellContentRecord::FramePermit(end)) = ended {
+                if end.grant != permit.grant
+                    || end.permit_id != permit.permit_id
+                    || end.state != 2
+                    || end.reason != ContentReason::Timeout as u16
+                {
+                    return Err("early frame permit ended unexpectedly".into());
+                }
+                pending.early_demand_at = None;
+                pending.permit = None;
+                pending.phase = PresentationPhase::ResourceAccepted;
+                pending.deadline = Instant::now() + RESPONSE_TIMEOUT;
+                return self.advance_demand_enqueue(pending);
+            }
+            // The grant cannot predate the demand. Wait for authoritative expiry
+            // before requesting a replacement if our conservative window closed.
+            if sent_at.elapsed() >= Duration::from_millis(u64::from(permit.ttl_ms)) {
+                if pending.phase != PresentationPhase::AwaitPermitExpiry {
+                    pending.phase = PresentationPhase::AwaitPermitExpiry;
+                    pending.deadline = Instant::now() + RESPONSE_TIMEOUT;
+                }
+                return Ok(false);
+            }
+        }
         if !pending.targets_prepared {
             self.panels[pending.panel].target_generations.prepare(
                 &pending.model,
@@ -910,3 +975,7 @@ impl<R: ContentRenderer> ShellService<R> {
         Ok(true)
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/support/service_early_demand.rs"]
+mod early_demand_tests;
