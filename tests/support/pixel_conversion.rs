@@ -1,6 +1,28 @@
 use super::rgba8_to_premultiplied_bgra;
 
 #[test]
+fn opaque_blocks_preserve_the_first_translucent_pixel_and_partial_tail() {
+    for translucent in [None, Some(0), Some(63), Some(64), Some(127), Some(128)] {
+        for trailing in 0..4 {
+            let mut bytes = [201, 77, 19, 255].repeat(129);
+            let mut expected = [19, 77, 201, 255].repeat(129);
+            if let Some(i) = translucent {
+                bytes[4 * i + 3] = 128;
+                expected[4 * i..4 * i + 4].copy_from_slice(&[10, 39, 101, 128]);
+            }
+            let tail = &[23, 17, 81][..trailing];
+            bytes.extend_from_slice(tail);
+            expected.extend_from_slice(tail);
+            assert_eq!(
+                super::rgba8_to_premultiplied_bgra_opaque(&mut bytes),
+                translucent.is_none() && trailing == 0
+            );
+            assert_eq!(bytes, expected);
+        }
+    }
+}
+
+#[test]
 fn opacity_is_measured_from_every_actual_pixel_without_changing_conversion() {
     for alpha in 0..=255 {
         for at in 0..3 {

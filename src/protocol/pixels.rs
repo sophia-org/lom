@@ -97,10 +97,27 @@ pub(crate) fn rgba8_to_premultiplied_bgra(bytes: &mut [u8]) {
     rgba8_to_premultiplied_bgra_opaque(bytes);
 }
 
-/// Report opacity from the same per-pixel conversion, without another scan.
+/// Report opacity while converting the pixels.
 pub(crate) fn rgba8_to_premultiplied_bgra_opaque(bytes: &mut [u8]) -> bool {
+    const BLOCK_BYTES: usize = 64 * 4;
+    let mut converted = 0;
+    for block in bytes.chunks_exact_mut(BLOCK_BYTES) {
+        let pixels = block.as_chunks_mut::<4>().0;
+        let common = pixels
+            .iter()
+            .fold(u32::MAX, |bits, pixel| bits & u32::from_le_bytes(*pixel));
+        if common >> 24 != 255 {
+            break;
+        }
+        // All alphas are 255. Exchange red and blue while preserving green and alpha.
+        for pixel in pixels {
+            let rgba = u32::from_le_bytes(*pixel);
+            *pixel = ((rgba & 0xff00_ff00) | (rgba.rotate_left(16) & 0x00ff_00ff)).to_le_bytes();
+        }
+        converted += BLOCK_BYTES;
+    }
     let mut opaque = bytes.len().is_multiple_of(4);
-    for pixel in bytes.chunks_exact_mut(4) {
+    for pixel in bytes[converted..].chunks_exact_mut(4) {
         // Premultiplication is the identity for an opaque pixel.
         if pixel[3] == 255 {
             pixel.swap(0, 2);
