@@ -18,6 +18,7 @@ pub(crate) use cadence::QUOTA as CADENCE_QUOTA;
 #[cfg(all(test, feature = "diagnostic-cpu-reference"))]
 pub(crate) use cadence::cpu_record_session_for_tests;
 pub use image::RenderImage;
+pub(crate) use image::pixel_checksum;
 use presentation::PendingPresentation;
 #[cfg(all(test, feature = "diagnostic-cpu-reference"))]
 pub(crate) use regions::tests::session::region_record_session_for_tests;
@@ -753,12 +754,6 @@ impl<R: ContentRenderer> ShellService<R> {
             )?;
         }
     }
-}
-
-pub(crate) fn pixel_checksum(bytes: &[u8]) -> u64 {
-    bytes.iter().fold(0xcbf29ce484222325, |hash, byte| {
-        (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3)
-    })
 }
 
 fn receive_content(

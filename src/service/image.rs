@@ -82,9 +82,40 @@ impl RenderImage {
 
     pub(super) fn checksum(&self) -> Option<u64> {
         match self {
-            Self::Cpu(pixels) => Some(super::pixel_checksum(pixels.bytes())),
+            Self::Cpu(pixels) => Some(pixel_checksum(pixels.bytes())),
             Self::Dma(_) => None,
             Self::RingFill { checksum, .. } => *checksum,
         }
     }
 }
+
+pub(crate) fn pixel_checksum(bytes: &[u8]) -> u64 {
+    const PRIME: u64 = 0x100000001b3;
+    const BLOCK: usize = 128;
+    let fold_bytes = |hash: u64, bytes: &[u8]| {
+        bytes
+            .iter()
+            .fold(hash, |h, &byte| (h ^ u64::from(byte)).wrapping_mul(PRIME))
+    };
+    let (blocks, tail) = bytes.as_chunks::<BLOCK>();
+    let mut hash = 0xcbf29ce484222325_u64;
+    let mut previous = None;
+    let mut delta = 0_u64;
+    for block in blocks {
+        // XOR of a byte preserves the difference of hashes with equal low
+        // bytes. Each multiply scales that difference once more by PRIME.
+        let next = if delta as u8 == 0 && previous == Some(block) {
+            hash.wrapping_add(delta.wrapping_mul(PRIME.wrapping_pow(BLOCK as u32)))
+        } else {
+            fold_bytes(hash, block)
+        };
+        delta = next.wrapping_sub(hash);
+        hash = next;
+        previous = Some(block);
+    }
+    fold_bytes(hash, tail)
+}
+
+#[cfg(test)]
+#[path = "../../tests/support/pixel_checksum.rs"]
+mod checksum_tests;
