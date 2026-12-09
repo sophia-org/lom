@@ -18,6 +18,8 @@ missing_docs = "warn"
 [features]
 # Enables the explicit owned-ring frame transaction entry.
 experimental-frame-transactions = []
+# Paired desktop package whose Session permits terminal-only lean frames.
+desktop-lean-default = ["experimental-frame-transactions"]
 # Diagnostic only: builds `lom-cpu-reference`, its Vello CPU copy reference and
 # the `lom-cpu-cadence` quota driver.
 # Off by default; the ordinary `lom` binary refuses that renderer even when on.

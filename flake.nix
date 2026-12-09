@@ -54,13 +54,16 @@
       });
 
       # The binary niltempus builds: cargo build --locked --release.
-      lom = craneLib.buildPackage (common // {
+      buildLom = cargoExtraArgs: craneLib.buildPackage (common // {
+        inherit cargoExtraArgs;
         inherit cargoArtifacts;
         doCheck = false;
         postFixup = ''
           patchelf --add-rpath ${vulkanLoader}/lib $out/bin/lom
         '';
       });
+
+      lom = buildLom "--locked";
 
       # tools/check.sh, offline: the same commands with warnings denied. The
       # layout audit (also run by tests/source_layout.rs) reads git's file
@@ -82,6 +85,7 @@
     {
       packages.${system} = {
         inherit lom;
+        lom-lean = buildLom "--locked --features desktop-lean-default";
         vulkan-loader = vulkanLoader;
         default = lom;
       };
