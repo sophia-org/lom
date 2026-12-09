@@ -22,12 +22,17 @@ jobs:
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y pkg-config libfontconfig1-dev bubblewrap
       - name: Let bwrap, and only bwrap, create user namespaces
-        # Ubuntu 24.04 restricts unprivileged user namespaces through AppArmor.
-        # Load AppArmor's packaged bwrap-userns-restrict profile: bwrap may set
+        # Ubuntu 24.04 and later restrict unprivileged user namespaces through
+        # AppArmor. Load AppArmor's bwrap-userns-restrict profile: bwrap may set
         # up its namespaces; everything it executes is denied capabilities.
+        # 26.04 ships the profile in /etc/apparmor.d; 24.04 only among
+        # apparmor-profiles' extras.
         run: |
-          sudo apt-get install --no-install-recommends -y apparmor-profiles
-          sudo install -m 0644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/bwrap-userns-restrict
-          sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
+          p=/etc/apparmor.d/bwrap-userns-restrict
+          if [ ! -e "$p" ]; then
+            sudo apt-get install --no-install-recommends -y apparmor-profiles
+            sudo install -m 0644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict "$p"
+          fi
+          sudo apparmor_parser -r "$p"
       - name: Check source layout, formatting, tests, and Clippy
         run: sh tools/check.sh
