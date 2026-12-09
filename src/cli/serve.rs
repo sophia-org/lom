@@ -25,6 +25,8 @@ pub(super) enum Entry {
     /// Explicit default-off SFT; CPU owned-ring only, same scene and service.
     #[cfg(feature = "experimental-frame-transactions")]
     FrameTransactions,
+    #[cfg(feature = "experimental-frame-transactions")]
+    LeanFrames,
     /// `lom-cpu-reference --serve`: only the Vello CPU direct and copy arms.
     #[cfg(feature = "diagnostic-cpu-reference")]
     CpuReference,
@@ -52,7 +54,7 @@ pub(super) const REFUSE_GPU_CADENCE: &str = "lom-cpu-cadence refuses the GPU ren
 impl Entry {
     fn revision(self) -> u16 {
         #[cfg(feature = "experimental-frame-transactions")]
-        if self == Self::FrameTransactions {
+        if matches!(self, Self::FrameTransactions | Self::LeanFrames) {
             return 13;
         }
         10
@@ -83,7 +85,7 @@ impl Entry {
                 "the cpu-copy-reference renderer requires lom-cpu-reference",
             ),
             #[cfg(feature = "experimental-frame-transactions")]
-            Entry::FrameTransactions => (
+            Entry::FrameTransactions | Entry::LeanFrames => (
                 &[Renderer::Gpu, Renderer::Cpu],
                 "SFT requires an ordinary renderer",
             ),
@@ -192,7 +194,7 @@ fn resolve(
         return Err("the CPU renderer requires the owned-ring image source, not dma-buf".into());
     }
     #[cfg(feature = "experimental-frame-transactions")]
-    if entry == Entry::FrameTransactions && dma {
+    if entry.revision() == 13 && dma {
         return Err("SFT requires the owned-ring image source".into());
     }
     entry.admit(renderer)?;
@@ -281,6 +283,15 @@ fn serve<R: ContentRenderer>(
         } else {
             0
         };
+    #[cfg(feature = "experimental-frame-transactions")]
+    let capabilities = if entry == Entry::LeanFrames {
+        use sophia_shell_protocol::shell_files::{
+            SHELL_FRAME_LEAN_CAPABILITY, SHELL_FRAME_TERMINAL_ONLY_CAPABILITY,
+        };
+        capabilities | SHELL_FRAME_TERMINAL_ONLY_CAPABILITY | SHELL_FRAME_LEAN_CAPABILITY
+    } else {
+        capabilities
+    };
     // Ordinary owned ring uses r10; only the explicit SFT entry requests r13. No
     // sealed or byte fallback. The image endpoint directory is the parent of the
     // exact role socket path.

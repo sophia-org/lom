@@ -9,7 +9,7 @@ loan. Both paths keep the loan across a busy submission and release it
 through the same source-custody rules. The frame entry refuses DMA-BUF.
 
 This experimental branch pins Rust SDK
-`0c68219465d630e6f434f45dde1f24b349649562` for mapped control discovery.
+`7760c34130d4cc9903808dbb032232c81bf17e6a` for mapped control discovery.
 The host must separately authorize the bar, image source and frame protocol.
 
 Lom keeps its existing retained region plan, resource owners and immutable
@@ -49,3 +49,7 @@ fail; the guards were restored before the final gate.
 Entry tests exercise owned-ring selection for CPU and GPU renderers and DMA-BUF
 refusal before connecting. The copy test compares two full generations with
 the independently rendered pixels and observes replacement of the resource.
+
+The explicit `--frame-protocol lean` mode requires the terminal-only and lean
+capabilities together with revision 13. Lom keeps eager event reads because its
+owner sleeps on shell, worker and stop descriptors together.

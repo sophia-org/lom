@@ -31,45 +31,47 @@ const CHILD: &str = "cli::serve::tests::shutdown_child";
 fn sft_accepts_owned_readback_and_refuses_dma_before_connecting() {
     let (config, _) = parse_shell_config(include_str!("../../examples/minimal/shell.kdl")).unwrap();
     assert_eq!(Entry::Ordinary.revision(), 10);
-    assert_eq!(Entry::FrameTransactions.revision(), 13);
-    assert_eq!(
-        resolve(
-            Entry::FrameTransactions,
-            Some(false),
-            Some(crate::config::Renderer::Cpu),
-            &config
-        ),
-        Ok((false, crate::config::Renderer::Cpu))
-    );
-    assert_eq!(
-        resolve(
-            Entry::FrameTransactions,
-            Some(false),
-            Some(crate::config::Renderer::Gpu),
-            &config
-        ),
-        Ok((false, crate::config::Renderer::Gpu))
-    );
-    assert!(
-        resolve(
-            Entry::FrameTransactions,
-            Some(true),
-            Some(crate::config::Renderer::Gpu),
-            &config
-        )
-        .unwrap_err()
-        .contains("owned-ring")
-    );
-    assert!(
-        resolve(
-            Entry::FrameTransactions,
-            Some(true),
-            Some(crate::config::Renderer::Cpu),
-            &config
-        )
-        .unwrap_err()
-        .contains("owned-ring")
-    );
+    for entry in [Entry::FrameTransactions, Entry::LeanFrames] {
+        assert_eq!(entry.revision(), 13);
+        assert_eq!(
+            resolve(
+                entry,
+                Some(false),
+                Some(crate::config::Renderer::Cpu),
+                &config
+            ),
+            Ok((false, crate::config::Renderer::Cpu))
+        );
+        assert_eq!(
+            resolve(
+                entry,
+                Some(false),
+                Some(crate::config::Renderer::Gpu),
+                &config
+            ),
+            Ok((false, crate::config::Renderer::Gpu))
+        );
+        assert!(
+            resolve(
+                entry,
+                Some(true),
+                Some(crate::config::Renderer::Gpu),
+                &config
+            )
+            .unwrap_err()
+            .contains("owned-ring")
+        );
+        assert!(
+            resolve(
+                entry,
+                Some(true),
+                Some(crate::config::Renderer::Cpu),
+                &config
+            )
+            .unwrap_err()
+            .contains("owned-ring")
+        );
+    }
 }
 
 struct Renderer(PathBuf);
