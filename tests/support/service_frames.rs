@@ -304,10 +304,51 @@ fn sft_explicit_unadmitted_refusal_keeps_the_display_and_falls_back() {
     let model = session.set(2, 1);
     let frame = session.frame(&model);
     assert_eq!(frame.generation, 4, "refused identity is spent");
+    assert_eq!(
+        probe_pending(&mut session, 3),
+        sophia_shell_client::ContentLifecycleError::UnknownCandidate
+    );
     assert!(!frame.stream);
     assert_eq!(frame.uploads, 1, "refused copy was not admitted");
     assert_eq!(
         session.service.panels[0].frame.stream.state(),
         sophia_shell_client::FrameStreamState::Closed
     );
+}
+
+// A foreign transaction distinguishes registered metadata from an unknown generation without settling it.
+fn probe_pending(
+    session: &mut Session,
+    generation: u64,
+) -> sophia_shell_client::ContentLifecycleError {
+    let service = &mut session.service;
+    let outcome = ContentCandidateOutcome {
+        grant: service.limits.grant,
+        candidate_generation: generation,
+        output: service.panels[0].output.output,
+        kind: 3,
+        reason: ContentReason::Stale as u16,
+        presentation_epoch: 0,
+        work_area_generation: 0,
+        wm_commit_generation: 0,
+    };
+    service
+        .lifecycle
+        .dispatch(
+            TransactionId::from_raw(u64::MAX),
+            ShellContentRecord::CandidateOutcome(outcome),
+        )
+        .unwrap_err()
+}
+
+#[test]
+fn sft_registers_at_enqueue_before_the_presentation_outcome() {
+    let mut session = established();
+    let model = session.set(2, 1);
+    session.until(|s| s.next_candidate_generation == 4);
+    assert_eq!(
+        probe_pending(&mut session, 3),
+        sophia_shell_client::ContentLifecycleError::WrongTransaction
+    );
+    assert!(session.frame(&model).stream);
 }

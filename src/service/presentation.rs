@@ -796,7 +796,7 @@ impl<R: ContentRenderer> ShellService<R> {
         }) else {
             return Ok(false);
         };
-        if outcome.kind == 3 {
+        if outcome.kind == CANDIDATE_REJECTED {
             return Err(format!(
                 "content candidate was rejected: {}",
                 outcome.reason

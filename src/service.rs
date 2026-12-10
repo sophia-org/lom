@@ -89,6 +89,7 @@ const CREATE_ALLOCATION: u16 = 1;
 const RESOURCE_ACCEPTED: u16 = 2;
 const PERMIT_GRANTED: u16 = 1;
 const CANDIDATE_PRESENTED: u16 = 2;
+const CANDIDATE_REJECTED: u16 = 3;
 
 /// Pixels and action targets resolved by one immutable layout pass.
 #[derive(Debug)]

@@ -4,7 +4,7 @@ use sophia_shell_client::{
     ClientContentCandidate, FrameStream, FrameStreamState, ShellClientError,
 };
 use sophia_shell_protocol::{
-    ContentCandidate,
+    ContentCandidate, ContentCandidateOutcome,
     shell_files::{ShellFrameCommit, ShellFrameRecord, ShellFrameStreamKey},
 };
 
@@ -14,9 +14,9 @@ pub(in crate::service) struct FrameOutput {
     legacy: bool,
 }
 
-pub(super) struct PendingFrame {
-    metadata: Option<ClientContentCandidate>,
-    refused: bool,
+pub(super) enum PendingFrame {
+    Submitted,
+    Refused,
 }
 
 impl<R: ContentRenderer> ShellService<R> {
@@ -381,15 +381,16 @@ impl<R: ContentRenderer> ShellService<R> {
         let ShellFrameRecord::Commit(frame) = record else {
             return Err("frame admission changed the record kind".into());
         };
-        pending.frame = Some(PendingFrame {
-            metadata: Some(ClientContentCandidate {
+        // One grant spans outputs. Register in submission order even when the heads present in reverse.
+        self.lifecycle
+            .register(ClientContentCandidate {
                 transaction,
                 begin: scene.begin,
                 surfaces: frame.candidate.surfaces,
                 targets: frame.candidate.targets,
-            }),
-            refused: false,
-        });
+            })
+            .map_err(|e| format!("frame input lifecycle: {e:?}"))?;
+        pending.frame = Some(PendingFrame::Submitted);
         pending.candidate = generation;
         pending.phase = PresentationPhase::CandidateSubmitted;
         pending.deadline = Instant::now() + RESPONSE_TIMEOUT;
@@ -475,15 +476,8 @@ impl<R: ContentRenderer> ShellService<R> {
                     .iter_mut()
                     .find(|p| p.panel == index && p.candidate == outcome.candidate_generation)
                     .ok_or("frame outcome has no pending scene")?;
-                let frame = pending
-                    .frame
-                    .as_mut()
-                    .ok_or("frame outcome names a legacy scene")?;
-                if let Some(metadata) = frame.metadata.take() {
-                    // First admitted outcome precedes every action for this scene in this FIFO.
-                    self.lifecycle
-                        .register(metadata)
-                        .map_err(|e| format!("frame input lifecycle: {e:?}"))?;
+                if pending.frame.is_none() {
+                    return Err("frame outcome names a legacy scene".into());
                 }
                 if outcome.kind == CANDIDATE_PRESENTED
                     && let Some(slot) = pending.update.old.pop_front()
@@ -498,8 +492,12 @@ impl<R: ContentRenderer> ShellService<R> {
                 self.observe_content(transaction, ShellContentRecord::CandidateOutcome(outcome))?;
             }
             ShellFrameRecord::Refused {
+                transaction,
+                grant,
+                output,
                 candidate_generation,
                 request_kind,
+                reason,
                 ..
             } => {
                 use sophia_shell_protocol::shell_files::ShellFileKind;
@@ -510,11 +508,25 @@ impl<R: ContentRenderer> ShellService<R> {
                             .iter_mut()
                             .find(|p| p.panel == index && p.candidate == candidate_generation)
                             .ok_or("frame refusal has no pending scene")?;
-                        pending
+                        let frame = pending
                             .frame
                             .as_mut()
-                            .ok_or("frame refusal names legacy scene")?
-                            .refused = true;
+                            .ok_or("frame refusal names legacy scene")?;
+                        // A refused commit spends its generation and has no later candidate outcome.
+                        let rejection = ContentCandidateOutcome {
+                            grant,
+                            output,
+                            candidate_generation,
+                            kind: CANDIDATE_REJECTED,
+                            reason,
+                            presentation_epoch: 0,
+                            work_area_generation: 0,
+                            wm_commit_generation: 0,
+                        };
+                        self.lifecycle
+                            .dispatch(transaction, ShellContentRecord::CandidateOutcome(rejection))
+                            .map_err(|e| format!("refused frame input lifecycle: {e:?}"))?;
+                        *frame = PendingFrame::Refused;
                         self.panels[index].frame.legacy = true;
                     }
                     ShellFileKind::FrameStreamOpen => self.panels[index].frame.legacy = true,
@@ -531,7 +543,7 @@ impl<R: ContentRenderer> ShellService<R> {
         &mut self,
         pending: &mut PendingPresentation,
     ) -> Result<bool, String> {
-        if pending.frame.as_ref().is_some_and(|f| f.refused) {
+        if matches!(pending.frame, Some(PendingFrame::Refused)) {
             if let Some(offer) = pending.offer {
                 let info = self
                     .connection
