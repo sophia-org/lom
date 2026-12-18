@@ -170,6 +170,20 @@ including fractional scaling. No local popup intent is recorded as visibility.
 
 ### t006
 
+Rust SDK `613abd0` closes a stale journal through the same path as a
+revoked submit. It retains a final Submitted event and leaves a refused
+ACK unconfirmed. This pin also includes the SDK's mapped poll change
+at `dc7c3b5`. No producer performance comparison was made.
+
+The device-hidden check passed. In software guest run 02, the panel
+kept its original presentation through unlock and the WM committed
+the first workspace click. Monitor removal and return replaced bar
+grant 1 with 3 and then 5. All seven presentations matched Session.
+The earlier unexpected events reply did not recur. See
+`~/.local/state/t331/t100-revoke-ygBz89w0/` on crunch. The SDK still
+reports a closed peer to callers. A stale stream alone cannot identify
+why the grant ended.
+
 On December 17, `787ac34` paired with Sophia `8815626cb` kept the
 presented panel and its targets on candidate cancellation. Each output
 coalesces dirty work for one second before retry. Private-socket tests
