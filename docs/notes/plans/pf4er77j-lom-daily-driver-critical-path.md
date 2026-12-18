@@ -170,6 +170,21 @@ including fractional scaling. No local popup intent is recorded as visibility.
 
 ### t006
 
+On December 17, `787ac34` paired with Sophia `8815626cb` kept the
+presented panel and its targets on candidate cancellation. Each output
+coalesces dirty work for one second before retry. Private-socket tests
+cover ordinary uploads and a bundled copy released before its source
+settles. The previous client exited on reason 11 or rejected the copy's
+release. Other rejections remain fatal.
+
+In a two-output software guest both panels resumed on grant 1 after
+unlock. Removing a monitor under lock retired the old grant and both
+panels resumed on grant 3 after unlock. The two runs matched all 221
+presentations. See `~/.local/state/t331/t100-cover-t29BRcxS/` on crunch
+and the [paired investigation](https://github.com/sophia-org/sophia/blob/master/docs/notes/investigations/vup982br-retained-panel-pixels-can-block-fresh-component-admission-after-disconnect.md#panel-cancellation-under-lock-december-17).
+Physical acceptance and uninterrupted progress of previously submitted
+work under prolonged coverage remain open.
+
 The September 15 lifecycle checkpoint retains one Xilem/Masonry host per exact
 grant/output/allocation/scale generation. Reconciliation keeps the widget tree;
 clock updates dirty a panel only when its configured visible text changes.
