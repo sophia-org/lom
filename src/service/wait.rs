@@ -13,6 +13,7 @@ impl<R: ContentRenderer> ShellService<R> {
             .into_iter()
             .chain(self.renderer.completion_deadline())
             .chain(self.presentations.iter().map(|pending| pending.deadline))
+            .chain(self.panels.iter().filter_map(|panel| panel.retry_at))
             .chain(
                 self.panels
                     .iter()

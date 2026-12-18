@@ -14,6 +14,29 @@ pub(super) struct Script {
 }
 
 impl Script {
+    pub(super) fn cancel(
+        &mut self,
+        peer: &Peer,
+        transaction: TransactionId,
+        outcome: ContentCandidateOutcome,
+    ) {
+        let commit = self.commit.take().unwrap();
+        let key = self.key.unwrap();
+        assert_eq!(commit.transaction, transaction);
+        assert_eq!(
+            commit.candidate.candidate_generation,
+            outcome.candidate_generation
+        );
+        peer.frame(ShellFrameRecord::Outcome {
+            transaction,
+            outcome,
+            stream_id: key.stream_id,
+            allocation: key.allocation,
+            facts_generation: key.facts_generation,
+            credit_expires_msec: 250,
+        });
+    }
+
     pub(super) fn pending(&self) -> bool {
         self.commit.is_some()
     }

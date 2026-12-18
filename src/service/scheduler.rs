@@ -6,6 +6,12 @@ impl<R: ContentRenderer> ShellService<R> {
         self.renderer.clear_completion_wake()?;
         self.progressed = false;
         self.observe()?;
+        let now = Instant::now();
+        for panel in &mut self.panels {
+            if panel.retry_at.is_some_and(|at| now >= at) {
+                panel.retry_at = None;
+            }
+        }
         #[cfg(feature = "diagnostic-cpu-reference")]
         self.advance_sequence(Instant::now())?;
         if self
@@ -195,6 +201,7 @@ impl<R: ContentRenderer> ShellService<R> {
     fn render_plan(&self, index: usize) -> Result<Option<UpdatePlan>, String> {
         let panel = &self.panels[index];
         if !panel.dirty
+            || panel.retry_at.is_some()
             || self.presentations.iter().any(|p| p.panel == index)
             || self.presentations.len() >= self.limits.max_pending_candidates_total as usize
         {

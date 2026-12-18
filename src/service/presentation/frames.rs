@@ -479,6 +479,23 @@ impl<R: ContentRenderer> ShellService<R> {
                 if pending.frame.is_none() {
                     return Err("frame outcome names a legacy scene".into());
                 }
+                // The owner automatically retires a cancelled frame's private
+                // copy. ResourceReleased may be next in this same journal read.
+                if outcome.kind == CANDIDATE_REJECTED
+                    && outcome.reason == ContentReason::Cancelled as u16
+                    && pending.uploads != 0
+                {
+                    let slot = &mut self.panels[index].resources[pending.slot_index];
+                    if slot.id != pending.resource.id
+                        || slot.generation != pending.resource.generation
+                        || !matches!(slot.state, ResourceState::Staging | ResourceState::Accepted)
+                    {
+                        return Err("cancelled frame lost its private image".into());
+                    }
+                    slot.state = ResourceState::Retiring;
+                    slot.release_deadline = Some(Instant::now() + RESPONSE_TIMEOUT);
+                    pending.discard = true;
+                }
                 if outcome.kind == CANDIDATE_PRESENTED
                     && let Some(slot) = pending.update.old.pop_front()
                 {

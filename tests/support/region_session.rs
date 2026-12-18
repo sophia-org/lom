@@ -110,6 +110,7 @@ pub(in crate::service) struct Frame {
 }
 
 pub(in crate::service) enum Control {
+    CancelNext,
     #[cfg(feature = "experimental-frame-transactions")]
     FrameAction(bool),
     #[cfg(feature = "experimental-frame-transactions")]
@@ -214,12 +215,14 @@ fn server(
     let mut begin = None;
     let mut placements = Vec::new();
     let mut uploaded = (0, 0);
+    let mut cancel_next = false;
     #[cfg(feature = "experimental-frame-transactions")]
     let mut stream = super::frames::Script::default();
     let mut parts = std::collections::VecDeque::new();
     loop {
         for control in controls.try_iter() {
             match control {
+                Control::CancelNext => cancel_next = true,
                 #[cfg(feature = "experimental-frame-transactions")]
                 Control::FrameAction(before) => stream.action_before = Some(before),
                 #[cfg(feature = "experimental-frame-transactions")]
@@ -342,6 +345,41 @@ fn server(
                 assert_eq!(begin.candidate_generation, end.candidate_generation);
                 assert_eq!(begin.placement_count, placements.len() as u32);
                 assert_eq!(end.placement_count, begin.placement_count);
+                if std::mem::take(&mut cancel_next) {
+                    let outcome = ContentCandidateOutcome {
+                        grant: GRANT,
+                        candidate_generation: begin.candidate_generation,
+                        output: OUTPUT,
+                        kind: 3,
+                        reason: ContentReason::Cancelled as u16,
+                        presentation_epoch: 0,
+                        work_area_generation: 0,
+                        wm_commit_generation: 0,
+                    };
+                    uploaded = (0, 0);
+                    #[cfg(feature = "experimental-frame-transactions")]
+                    if stream.pending() {
+                        stream.cancel(&peer, tx, outcome);
+                        for placement in &placements {
+                            let resource = placement.resource;
+                            let key = (resource.id, resource.generation);
+                            if !current.contains(&key) {
+                                assert!(accepted.remove(&key).is_some());
+                                peer.content(
+                                    tx,
+                                    ShellContentRecord::ResourceReleased(ContentResourceReleased {
+                                        grant: GRANT,
+                                        resource,
+                                        reason: 0,
+                                    }),
+                                );
+                            }
+                        }
+                        continue;
+                    }
+                    peer.content(tx, ShellContentRecord::CandidateOutcome(outcome));
+                    continue;
+                }
                 let mut pixels = vec![0xa5; (width * height * 4) as usize];
                 let mut coverage = vec![0u8; (width * height) as usize];
                 current.clear();

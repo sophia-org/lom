@@ -52,6 +52,21 @@ pub(super) struct PendingPresentation {
 }
 
 impl PendingPresentation {
+    fn discard_uploads(&mut self, panel: &Panel) {
+        self.update.old = self
+            .update
+            .next
+            .placements()
+            .filter(|p| {
+                !panel.current.contains(p.slot)
+                    && panel.resources[p.slot].state == ResourceState::Accepted
+            })
+            .map(|p| p.slot)
+            .collect();
+        self.discard = true;
+        self.phase = PresentationPhase::RetireNeeded;
+    }
+
     pub(super) fn render_request(&self) -> Option<(regions::Placement, Model, bool)> {
         (self.phase == PresentationPhase::AwaitRender).then(|| {
             (
@@ -158,19 +173,8 @@ impl<R: ContentRenderer> ShellService<R> {
             };
             self.abort_fill(fill)?;
             self.free_reserved(panel, &pending.update);
-            pending.update.old = pending
-                .update
-                .next
-                .placements()
-                .filter(|p| {
-                    !self.panels[panel].current.contains(p.slot)
-                        && self.panels[panel].resources[p.slot].state == ResourceState::Accepted
-                })
-                .map(|p| p.slot)
-                .collect();
+            pending.discard_uploads(&self.panels[panel]);
             pending.update.jobs.clear();
-            pending.discard = true;
-            pending.phase = PresentationPhase::RetireNeeded;
             self.panels[panel].regions_disabled = true;
         } else {
             if pending.update.inspect_opacity && !opaque {
@@ -198,6 +202,7 @@ impl<R: ContentRenderer> ShellService<R> {
     pub(super) fn refresh_interaction(&mut self, index: usize) -> Result<(), String> {
         let panel = &self.panels[index];
         if panel.dirty
+            || panel.retry_at.is_some()
             || !panel.interaction_dirty
             || self.rendering_panel == Some(index)
             || self
@@ -593,7 +598,12 @@ impl<R: ContentRenderer> ShellService<R> {
         self.connection
             .image_forget(offer)
             .map_err(|error| format!("image forget: {error:?}"))?;
-        self.panels[pending.panel].resources[pending.slot_index].state = ResourceState::Accepted;
+        // A cancelled bundled image may already have been released while its
+        // independent source offer was still settling.
+        if !pending.discard {
+            self.panels[pending.panel].resources[pending.slot_index].state =
+                ResourceState::Accepted;
+        }
         // Dropping a DMA frame is permitted only after CaptureComplete above.
         pending.content = None;
         pending.fill = None;
@@ -797,6 +807,14 @@ impl<R: ContentRenderer> ShellService<R> {
             return Ok(false);
         };
         if outcome.kind == CANDIDATE_REJECTED {
+            if outcome.reason == ContentReason::Cancelled as u16 {
+                let panel = &mut self.panels[pending.panel];
+                pending.discard_uploads(panel);
+                // The cover can remain for hours. Coalesce changes on this output
+                // until the next retry without delaying other panels or releases.
+                panel.retry_at = Some(Instant::now() + Duration::from_secs(1));
+                return Ok(true);
+            }
             return Err(format!(
                 "content candidate was rejected: {}",
                 outcome.reason

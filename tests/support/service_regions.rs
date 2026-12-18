@@ -9,6 +9,46 @@ mod sequence;
 pub(crate) mod session;
 
 #[test]
+fn cancellation_retries_without_retiring_the_presented_raster() {
+    cancel_replacement(session::Session::new(24));
+}
+
+#[cfg(feature = "experimental-frame-transactions")]
+#[test]
+fn bundled_cancellation_retries_after_image_release_before_source_settlement() {
+    cancel_replacement(session::Session::sft(24));
+}
+
+fn cancel_replacement(mut session: session::Session) {
+    let initial = session.service.panels[0].model.clone();
+    session.frame(&initial);
+    let established = session.set(1, 1);
+    let shown = session.frame(&established);
+    session.control(session::Control::HoldSlots(true));
+    session.control(session::Control::CancelNext);
+    let replacement = session.set(2, 1);
+    #[cfg(feature = "experimental-frame-transactions")]
+    if session.service.frame_mode() {
+        session.until(|service| {
+            service.next_candidate_generation == shown.generation + 2
+                && service.panels[0].frame.stream.has_credit()
+        });
+        assert_eq!(
+            session.service.panels[0]
+                .presented
+                .as_ref()
+                .unwrap()
+                .candidate_generation,
+            shown.generation
+        );
+    }
+    session.control(session::Control::HoldSlots(false));
+    let retried = session.frame(&replacement);
+    assert_eq!(retried.generation, shown.generation + 2);
+    assert_eq!(&retried.resources[..2], &shown.resources[..2]);
+}
+
+#[test]
 fn integer_thirds_cover_each_pixel_exactly_once_on_both_axes() {
     for (width, height, position) in [
         (1920, 24, Position::Top),
