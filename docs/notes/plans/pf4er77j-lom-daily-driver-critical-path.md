@@ -170,6 +170,21 @@ including fractional scaling. No local popup intent is recorded as visibility.
 
 ### t006
 
+On December 18 the panel began measuring a permit's usable time from
+the demand it enqueued. An ordinary revision 10 or 13 demand now waits
+for the matching timeout if the reply arrives too late. Its replacement
+keeps the accepted image, candidate generation and original response
+deadline. An unexpected termination still fails the presentation.
+
+In six two-head software boots the diagnostic panel paused for 355 ms
+after reading permit 4 and before acting on it. The permit lasted 250 ms.
+All three runs of `302c1f0` lost bar grant 1 and recovered on grant 3.
+The revised client submitted generation 4 on permit 5 and kept grant 1
+in all three repeats. Each head recorded four presentations. The delay
+was confined to the experiment. These runs do not cover a stall after
+enqueue or physical scanout. See `~/.local/state/t331/t100-replay-3q58rliu/`
+and `~/.local/state/t331/t100-lom-stale-AWGrkDMw/` on crunch.
+
 Rust SDK `613abd0` closes a stale journal through the same path as a
 revoked submit. It retains a final Submitted event and leaves a refused
 ACK unconfirmed. This pin also includes the SDK's mapped poll change

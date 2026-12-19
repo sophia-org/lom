@@ -31,7 +31,7 @@ pub(super) struct PendingPresentation {
     upload_bytes: u64,
     candidate: u64,
     demand_id: u64,
-    early_demand_at: Option<Instant>,
+    demand_sent_at: Option<Instant>,
     offer: Option<u64>,
     accepted: bool,
     permit: Option<ContentFramePermit>,
@@ -127,7 +127,7 @@ impl<R: ContentRenderer> ShellService<R> {
                 upload_bytes: 0,
                 candidate: 0,
                 demand_id: 0,
-                early_demand_at: None,
+                demand_sent_at: None,
                 offer: None,
                 accepted: false,
                 permit: None,
@@ -261,7 +261,7 @@ impl<R: ContentRenderer> ShellService<R> {
             upload_bytes: 0,
             candidate: 0,
             demand_id: 0,
-            early_demand_at: None,
+            demand_sent_at: None,
             offer: None,
             accepted: false,
             permit: None,
@@ -478,10 +478,7 @@ impl<R: ContentRenderer> ShellService<R> {
                     && single_cpu_image
                     && self.connection.uses_control_ring()
                 {
-                    let sent_at = Instant::now();
-                    if self.enqueue_frame_demand(pending)? {
-                        pending.early_demand_at = Some(sent_at);
-                    }
+                    self.enqueue_frame_demand(pending)?;
                 }
                 Ok(true)
             }
@@ -632,7 +629,7 @@ impl<R: ContentRenderer> ShellService<R> {
             pending.phase = PresentationPhase::AwaitRender;
             pending.deadline = Instant::now() + RESPONSE_TIMEOUT;
             Ok(true)
-        } else if pending.early_demand_at.is_some() {
+        } else if pending.demand_sent_at.is_some() {
             pending.phase = PresentationPhase::DemandSent;
             pending.deadline = Instant::now() + RESPONSE_TIMEOUT;
             self.advance_demand(pending)
@@ -654,7 +651,6 @@ impl<R: ContentRenderer> ShellService<R> {
             return Ok(false);
         }
         pending.phase = PresentationPhase::DemandSent;
-        pending.deadline = Instant::now() + RESPONSE_TIMEOUT;
         Ok(true)
     }
 
@@ -668,11 +664,17 @@ impl<R: ContentRenderer> ShellService<R> {
             reason: 1,
         });
         let transaction = self.transaction()?;
+        let sent_at = Instant::now();
         match self.enqueue_content(transaction, &record) {
             Ok(()) => {}
             Err(sophia_shell_client::ShellClientError::QueueSaturated) => return Ok(false),
             Err(error) => return Err(format!("frame demand failed: {error}")),
         }
+        // Delayed permits may require another demand. Bound the entire wait.
+        if pending.demand_id == 0 {
+            pending.deadline = sent_at + RESPONSE_TIMEOUT;
+        }
+        pending.demand_sent_at = Some(sent_at);
         pending.demand_id = self.next_demand;
         self.next_demand = self
             .next_demand
@@ -694,11 +696,6 @@ impl<R: ContentRenderer> ShellService<R> {
         if permit.grant != self.limits.grant || permit.permit_id == 0 || permit.ttl_ms == 0 {
             return Err("frame permit has invalid authority or lifetime".into());
         }
-        if pending.early_demand_at.is_none() {
-            pending.deadline = pending
-                .deadline
-                .min(Instant::now() + Duration::from_millis(u64::from(permit.ttl_ms)));
-        }
         pending.permit = Some(permit);
         pending.phase = PresentationPhase::PermitGranted;
         self.advance_candidate_enqueue(pending)
@@ -708,39 +705,33 @@ impl<R: ContentRenderer> ShellService<R> {
         &mut self,
         pending: &mut PendingPresentation,
     ) -> Result<bool, String> {
-        if let Some(sent_at) = pending.early_demand_at {
-            let permit = pending
-                .permit
-                .as_ref()
-                .ok_or("early demand lost its permit")?;
-            let ended = self.take_pending(|record| {
-                matches!(record,
-                ShellContentRecord::FramePermit(value)
-                    if value.output == permit.output && value.demand_id == permit.demand_id)
-            });
-            if let Some(ShellContentRecord::FramePermit(end)) = ended {
-                if end.grant != permit.grant
-                    || end.permit_id != permit.permit_id
-                    || end.state != 2
-                    || end.reason != ContentReason::Timeout as u16
-                {
-                    return Err("early frame permit ended unexpectedly".into());
-                }
-                pending.early_demand_at = None;
-                pending.permit = None;
-                pending.phase = PresentationPhase::ResourceAccepted;
-                pending.deadline = Instant::now() + RESPONSE_TIMEOUT;
-                return self.advance_demand_enqueue(pending);
+        let sent_at = pending
+            .demand_sent_at
+            .ok_or("frame demand lost its send time")?;
+        let permit = pending.permit.as_ref().ok_or("candidate lost its permit")?;
+        let ended = self.take_pending(|record| {
+            matches!(record,
+            ShellContentRecord::FramePermit(value)
+                if value.output == permit.output && value.demand_id == permit.demand_id)
+        });
+        if let Some(ShellContentRecord::FramePermit(end)) = ended {
+            if end.grant != permit.grant
+                || end.permit_id != permit.permit_id
+                || end.state != 2
+                || end.reason != ContentReason::Timeout as u16
+            {
+                return Err("frame permit ended unexpectedly".into());
             }
-            // The grant cannot predate the demand. Wait for authoritative expiry
-            // before requesting a replacement if our conservative window closed.
-            if sent_at.elapsed() >= Duration::from_millis(u64::from(permit.ttl_ms)) {
-                if pending.phase != PresentationPhase::AwaitPermitExpiry {
-                    pending.phase = PresentationPhase::AwaitPermitExpiry;
-                    pending.deadline = Instant::now() + RESPONSE_TIMEOUT;
-                }
-                return Ok(false);
-            }
+            pending.demand_sent_at = None;
+            pending.permit = None;
+            pending.phase = PresentationPhase::ResourceAccepted;
+            return self.advance_demand_enqueue(pending);
+        }
+        // The grant cannot predate the demand. Wait for authoritative expiry
+        // before requesting a replacement if our conservative window closed.
+        if sent_at.elapsed() >= Duration::from_millis(u64::from(permit.ttl_ms)) {
+            pending.phase = PresentationPhase::AwaitPermitExpiry;
+            return Ok(false);
         }
         if !pending.targets_prepared {
             self.panels[pending.panel].target_generations.prepare(
@@ -755,7 +746,7 @@ impl<R: ContentRenderer> ShellService<R> {
             pending.panel,
             pending.update.next,
             candidate,
-            pending.permit.clone().ok_or("candidate lost its permit")?,
+            permit.clone(),
             &pending.targets,
         )? {
             return Ok(false);
