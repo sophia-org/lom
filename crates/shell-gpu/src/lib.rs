@@ -147,6 +147,15 @@ impl GpuPreview {
     ///
     /// Call only for an explicitly requested GPU preview, never during configuration validation.
     pub fn new(grant: &GpuGrant) -> Result<Self, String> {
+        Self::new_with_progress(grant, |_| {})
+    }
+
+    /// As in `new`, reporting the stage before each potentially slow operation.
+    pub fn new_with_progress(
+        grant: &GpuGrant,
+        mut stage: impl FnMut(&'static str),
+    ) -> Result<Self, String> {
+        stage("adapter");
         let render_node = grant.open_render_node()?;
         let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
             backends: wgpu::Backends::VULKAN,
@@ -164,7 +173,7 @@ impl GpuPreview {
         let selected = admission::select_adapter(grant, &infos, &drm)?;
         let adapter = adapters.swap_remove(selected);
         let adapter_drm = drm[selected].ok_or("selected Vulkan adapter omitted DRM identity")?;
-        Self::from_adapter(adapter, Some(adapter_drm), Some(render_node))
+        Self::from_adapter(adapter, Some(adapter_drm), Some(render_node), &mut stage)
     }
 
     /// Initialize an explicit offscreen diagnostic outside a Sophia shell.
@@ -182,15 +191,17 @@ impl GpuPreview {
         if adapter.get_info().device_type == wgpu::DeviceType::Cpu {
             return Err("software adapter refused: GPU preview has no CPU fallback".into());
         }
-        Self::from_adapter(adapter, None, None)
+        Self::from_adapter(adapter, None, None, &mut |_| {})
     }
 
     fn from_adapter(
         adapter: wgpu::Adapter,
         adapter_drm: Option<drm::DrmRenderIdentity>,
         render_node: Option<std::fs::File>,
+        stage: &mut impl FnMut(&'static str),
     ) -> Result<Self, String> {
         let info = adapter.get_info();
+        stage("device");
         let (device, queue) = dma::open_device(
             &adapter,
             &wgpu::DeviceDescriptor {
@@ -198,6 +209,7 @@ impl GpuPreview {
                 ..Default::default()
             },
         )?;
+        stage("vello");
         let renderer = masonry_imaging::vello::new_target_renderer(device.clone(), queue.clone())
             .map_err(|error| error.to_string())?;
         Ok(Self {

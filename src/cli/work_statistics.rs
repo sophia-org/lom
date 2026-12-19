@@ -4,14 +4,17 @@ use std::time::{Duration, Instant};
 
 pub(super) struct Reporter {
     next: Option<Instant>,
+    first_render: Option<Instant>,
 }
 
 impl Reporter {
     pub(super) fn new<R: ContentRenderer>(service: &mut ShellService<R>) -> Self {
         let enabled = std::env::var_os("SOPHIA_SHELL_WORK_STATS").is_some_and(|value| value == "1");
         service.set_work_statistics_enabled(enabled);
+        let next = enabled.then(Instant::now);
         Self {
-            next: enabled.then(Instant::now),
+            next,
+            first_render: next,
         }
     }
     pub(super) fn deadline(&self) -> Option<Instant> {
@@ -26,6 +29,17 @@ impl Reporter {
         let Some(next) = self.next else {
             return Ok(());
         };
+        if let Some(started) = self.first_render
+            && service
+                .work_statistics()
+                .is_some_and(|stats| stats.renders_completed > 0)
+        {
+            println!(
+                "lom_first_render schema=1 service_elapsed_us={}",
+                started.elapsed().as_micros()
+            );
+            self.first_render = None;
+        }
         if !final_record && Instant::now() < next {
             return Ok(());
         }

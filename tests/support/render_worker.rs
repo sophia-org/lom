@@ -525,3 +525,26 @@ fn the_copy_reference_worker_returns_the_direct_fill_bytes_and_refuses_loans() {
         .unwrap();
     assert_eq!(offer, 1, "the refusal spent no offer ID");
 }
+
+#[test]
+fn cold_backend_can_finish_after_one_job_budget_without_extending_frame_deadlines() {
+    // Exercise the actual readiness wait without a GPU grant or any frame.
+    let (worker, _) = RendererWorker::start_backend(false, false, None, || {
+        std::thread::sleep(Duration::from_millis(2150));
+        Ok((Backend::Cpu(VelloCpuRenderer::new(1, 1), false), None))
+    })
+    .unwrap();
+    assert_eq!(worker.timeout, Duration::from_secs(2));
+    assert!(worker.submitted_at.is_none());
+}
+
+#[test]
+fn stalled_gpu_startup_is_bounded() {
+    let (send, recv) = mpsc::channel::<()>();
+    let result = RendererWorker::start_backend(false, false, None, move || {
+        let _ = recv.recv_timeout(Duration::from_secs(10));
+        Err("test backend released".into())
+    });
+    drop(send);
+    assert!(matches!(result, Err(reason) if reason == "GPU worker startup timed out"));
+}

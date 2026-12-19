@@ -14,6 +14,9 @@ use std::sync::{
 };
 use std::time::{Duration, Instant};
 
+// Cold Vulkan and Vello setup owns no frame or ring loan. Give it a separate
+// budget so that exceeding a frame deadline does not restart the same setup.
+const GPU_STARTUP_TIMEOUT: Duration = Duration::from_secs(5);
 const GPU_JOB_TIMEOUT: Duration = Duration::from_secs(2);
 
 struct RenderJob {
@@ -158,12 +161,12 @@ pub struct RendererWorker {
 impl RendererWorker {
     /// Validate the admitted adapter and initialize the worker before serving.
     pub fn start(grant: GpuGrant) -> Result<(Self, GpuAdmissionEvidence), String> {
-        Self::start_source(grant, false, None)
+        Self::start_source(grant, false, None, |_| {})
     }
 
     /// Explicit DMA capture worker; no readback fallback on refusal.
     pub fn start_dma(grant: GpuGrant) -> Result<(Self, GpuAdmissionEvidence), String> {
-        Self::start_source(grant, true, None)
+        Self::start_source(grant, true, None, |_| {})
     }
 
     pub(crate) fn start_until_stopped(
@@ -171,8 +174,9 @@ impl RendererWorker {
         dma: bool,
         stop: &AtomicBool,
         fd: BorrowedFd<'_>,
+        stage: impl FnMut(&'static str) + Send + 'static,
     ) -> Result<(Self, GpuAdmissionEvidence), String> {
-        Self::start_source(grant, dma, Some((stop, fd)))
+        Self::start_source(grant, dma, Some((stop, fd)), stage)
     }
 
     /// Explicit Vello CPU worker filling owner-acquired ring loans. It reads
@@ -220,10 +224,15 @@ impl RendererWorker {
         grant: GpuGrant,
         dma: bool,
         stop: Option<(&AtomicBool, BorrowedFd<'_>)>,
+        mut stage: impl FnMut(&'static str) + Send + 'static,
     ) -> Result<(Self, GpuAdmissionEvidence), String> {
         let (worker, evidence) = Self::start_backend(dma, false, stop, move || {
-            let renderer = GpuPreview::new(&grant)?;
+            let renderer = GpuPreview(sophia_shell_gpu::GpuPreview::new_with_progress(
+                &grant, &mut stage,
+            )?);
+            stage("admission");
             let evidence = renderer.evidence(&grant)?;
+            stage("ready");
             Ok((Backend::Gpu(renderer, dma), Some(evidence)))
         })?;
         Ok((
@@ -272,7 +281,12 @@ impl RendererWorker {
                 }
             })
             .map_err(|error| format!("start {} worker: {error}", label(cpu)))?;
-        let deadline = Instant::now() + GPU_JOB_TIMEOUT;
+        let deadline = Instant::now()
+            + if cpu {
+                GPU_JOB_TIMEOUT
+            } else {
+                GPU_STARTUP_TIMEOUT
+            };
         let evidence = loop {
             wake.clear()
                 .map_err(|error| format!("worker startup wake: {error}"))?;

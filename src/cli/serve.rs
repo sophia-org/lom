@@ -174,7 +174,17 @@ fn start_renderer(
         return Ok(worker);
     }
     let grant = GpuGrant::from_environment(epoch)?;
-    let (worker, admission) = RendererWorker::start_until_stopped(grant, dma, stop, wake)?;
+    let trace = std::env::var_os("SOPHIA_SHELL_WORK_STATS").is_some_and(|v| v == "1");
+    let started = std::time::Instant::now();
+    let (worker, admission) =
+        RendererWorker::start_until_stopped(grant, dma, stop, wake, move |stage| {
+            if trace {
+                println!(
+                    "lom_gpu_startup schema=1 stage={stage} elapsed_us={}",
+                    started.elapsed().as_micros()
+                );
+            }
+        })?;
     println!("{}", admission.record("lom")?);
     Ok(worker)
 }
