@@ -2,8 +2,8 @@
 
 **Role:** intended client architecture and implementation constraints.
 **Status:** client design with a tested local Minimal UI, persistent content
-lifecycle, implemented direct-GPU grant consumer, and exact presented workspace
-actions; popouts and native GPU/input acceptance remain incomplete. See
+lifecycle, implemented direct-GPU grant consumer, and presented workspace
+and calendar actions. Native GPU and input acceptance remain open. See
 [implementation evidence](docs/minimal-port.md).
 
 Implementation must follow the [style guide](docs/style-guide.md), including
@@ -227,13 +227,20 @@ permits premature GPU storage reuse. Unknown, duplicate, or revoked activations
 follow the negotiated rejection/acknowledgement rules rather than being replayed
 into a replacement tree or connection.
 
-The panel subset of the following sequence is implemented and exercised against
-a real-socket protocol fixture. Each button target comes from the same Masonry
-layout as its pixels and retains the exact TEA message until Sophia returns the
-presented target action. Lom acknowledges that action, reduces the retained
-message, and emits the already-authorized indicator activation once. Popout
-actions and native acceptance remain open. Rendering is scheduled under negotiated pacing; local GPU completion is
-not presentation.
+A scripted Session exercises the panel and calendar over real sockets.
+Workspace buttons emit one authorized indicator activation. Calendar actions
+stay in Lom. Opening requests a separate 340 × 280 logical allocation at the
+presented clock button’s physical rectangle. The renderer uses the granted
+pixel size and scale. Both surfaces travel in one complete candidate.
+The calendar takes no work area. A revision 13 bar drains its frame stream
+before the two uploads and keeps ordinary pacing for that output binding.
+
+An explicit close releases the allocation after a panel-only replacement.
+For an outside click, Session owns withdrawal and sends an invalidation.
+The SDK matches only target invocations, so Lom checks a targetless
+dismissal against the presented output, candidate, epoch and allocation.
+The acknowledgement and resource releases remain separate. These tests
+supply presentation outcomes. Native acceptance still requires the live host.
 
 ```mermaid
 sequenceDiagram

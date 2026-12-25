@@ -16,18 +16,18 @@ use xilem_masonry::{
     core::{ProxyError, RawProxy, SendMessage, View, ViewId},
 };
 
-/// A locally rendered scene and its physical dimensions; never a presented candidate.
+/// One layout-bound action retained with the pixels for its allocation.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ContentTargetLayout {
     /// Stable button lifetime assigned by the content service, not the publication.
     pub target_generation: u64,
     /// Exact TEA message retained with the presented target.
     pub message: Msg,
-    /// Indicator identity bound to this button.
+    /// Content target ID. Workspace buttons preserve their indicator identity.
     pub indicator: u64,
-    /// Authorized WM action identity.
+    /// WM action for a workspace or a local button identity for calendar controls.
     pub action: u64,
-    /// Indicator publication generation.
+    /// Indicator publication generation or local module generation.
     pub generation: u64,
     /// Physical left edge in the allocation.
     pub x: i32,
@@ -163,10 +163,10 @@ impl PreviewDriver {
         self.scene_and_targets().0
     }
 
-    /// Return pixels and workspace targets from one resolved Masonry layout.
+    /// Return pixels and their immutable button meanings from one Masonry layout.
     pub fn scene_and_targets(&mut self) -> (PreviewScene, Vec<ContentTargetLayout>) {
         let (layers, _) = self.root.redraw();
-        let targets = self.workspace_targets();
+        let targets = self.button_targets();
         let mut logical = Scene::new();
         layers.replay_into(&mut logical);
         let mut scene = Scene::new();
@@ -192,15 +192,27 @@ impl PreviewDriver {
         )
     }
 
-    fn workspace_targets(&self) -> Vec<ContentTargetLayout> {
-        let meanings = button_meanings(&self.state.model);
+    fn button_targets(&self) -> Vec<ContentTargetLayout> {
+        let meanings = button_meanings(&self.state.model, self.calendar);
         let mut buttons = Vec::new();
-        collect_buttons(self.root.get_layer_root(0), &mut buttons);
+        let viewport = Rect::new(
+            0.0,
+            0.0,
+            f64::from(self.width) / self.scale,
+            f64::from(self.height) / self.scale,
+        );
+        collect_buttons(self.root.get_layer_root(0), viewport, &mut buttons);
+        if meanings.len() != buttons.len() {
+            return Vec::new();
+        }
         let mut targets = meanings
             .into_iter()
             .zip(buttons)
             .filter_map(|(meaning, bounds)| {
-                let (message, indicator, action, generation) = meaning?;
+                if bounds.is_zero_area() {
+                    return None;
+                }
+                let (message, indicator, action, generation) = meaning;
                 let x0 = (bounds.x0 * self.scale).floor().max(0.0);
                 let y0 = (bounds.y0 * self.scale).floor().max(0.0);
                 let x1 = (bounds.x1 * self.scale).ceil().min(f64::from(self.width));
@@ -220,11 +232,13 @@ impl PreviewDriver {
             .collect::<Vec<_>>();
         trim_snapped_overlap(
             &mut targets,
-            matches!(
-                self.state.model.config.position,
-                crate::config::Position::Left | crate::config::Position::Right
-            ),
+            !self.calendar
+                && matches!(
+                    self.state.model.config.position,
+                    crate::config::Position::Left | crate::config::Position::Right
+                ),
         );
+        targets.retain(|t| t.width > 0 && t.height > 0);
         targets
     }
 }
@@ -252,16 +266,46 @@ fn make_view(
     }
 }
 
-fn collect_buttons(widget: WidgetRef<'_, dyn masonry::core::Widget>, bounds: &mut Vec<Rect>) {
+fn collect_buttons(
+    widget: WidgetRef<'_, dyn masonry::core::Widget>,
+    clip: Rect,
+    bounds: &mut Vec<Rect>,
+) {
+    let ctx = widget.ctx();
+    let clip = ctx.clip_path().map_or(clip, |path| {
+        clip.intersect(ctx.window_transform().transform_rect_bbox(path))
+    });
     if widget.downcast::<masonry::widgets::Button>().is_some() {
-        bounds.push(widget.ctx().bounding_box());
+        // Keep fully clipped entries until pairing so the next visible button
+        // still receives its own action.
+        bounds.push(ctx.bounding_box().intersect(clip));
     }
     for child in widget.children() {
-        collect_buttons(child, bounds);
+        collect_buttons(child, clip, bounds);
     }
 }
 
-fn button_meanings(model: &Model) -> Vec<Option<(Msg, u64, u64, u64)>> {
+fn button_meanings(model: &Model, calendar: bool) -> Vec<(Msg, u64, u64, u64)> {
+    // Both surfaces use one candidate. Leave the first three free IDs to the
+    // popout, even when closed, and preserve the WM's opaque numbers verbatim.
+    let ids = (1..=u64::MAX).rev().filter(|id| {
+        !model
+            .workspaces
+            .entries
+            .iter()
+            .any(|entry| entry.id == *id || entry.action == Some(*id))
+    });
+    if calendar {
+        let Some((owner, messages)) = super::views::calendar_buttons(model) else {
+            return Vec::new();
+        };
+        return messages
+            .into_iter()
+            .zip(ids)
+            .map(|(message, id)| (message, id, id, owner.generation))
+            .collect();
+    }
+    let mut clocks = ids.skip(3);
     let mut meanings = Vec::new();
     for region in [
         crate::config::Region::Start,
@@ -283,7 +327,7 @@ fn button_meanings(model: &Model) -> Vec<Option<(Msg, u64, u64, u64)>> {
                             .into_iter()
                             .filter_map(|(entry, _)| {
                                 entry.action.filter(|action| *action != 0).map(|action| {
-                                    Some((
+                                    (
                                         Msg::ActivateWorkspace {
                                             owner,
                                             epoch: model.workspaces.epoch,
@@ -294,12 +338,16 @@ fn button_meanings(model: &Model) -> Vec<Option<(Msg, u64, u64, u64)>> {
                                         entry.id,
                                         action,
                                         model.workspaces.generation,
-                                    ))
+                                    )
                                 })
                             }),
                     );
                 }
-                crate::config::ModuleKind::Clock => meanings.push(None),
+                crate::config::ModuleKind::Clock => {
+                    let owner = model.module_id(index);
+                    let id = clocks.next().expect("bounded indicator and module lists");
+                    meanings.push((Msg::ToggleCalendar(owner), id, id, owner.generation));
+                }
                 _ => {}
             }
         }
@@ -317,7 +365,7 @@ pub fn retarget_unchanged_panel(
     if !crate::modules::same_panel_pixels(old, new) {
         return None;
     }
-    let meanings: Vec<_> = button_meanings(new).into_iter().flatten().collect();
+    let meanings = button_meanings(new, false);
     if meanings.len() != previous.len() {
         return None;
     }
@@ -348,14 +396,14 @@ fn trim_snapped_overlap(targets: &mut [ContentTargetLayout], vertical: bool) {
             if current.y < prior_end {
                 let old_end = current.y.saturating_add_unsigned(current.height);
                 current.y = prior_end;
-                current.height = old_end.saturating_sub(prior_end) as u32;
+                current.height = old_end.saturating_sub(prior_end).max(0) as u32;
             }
         } else {
             let prior_end = prior.x.saturating_add_unsigned(prior.width);
             if current.x < prior_end {
                 let old_end = current.x.saturating_add_unsigned(current.width);
                 current.x = prior_end;
-                current.width = old_end.saturating_sub(prior_end) as u32;
+                current.width = old_end.saturating_sub(prior_end).max(0) as u32;
             }
         }
     }

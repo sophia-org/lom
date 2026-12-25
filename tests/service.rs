@@ -10,14 +10,14 @@ use lom::{
 };
 use sophia_shell_client::{ShellClientOptions, ShellConnection};
 use sophia_shell_protocol::{
-    ContentAction, ContentAllocationId, ContentAllocationResult, ContentFramePermit, ContentGrant,
-    ContentLogicalRect, ContentMargins, ContentOutputFacts, ContentOutputFactsEntry,
-    ContentOutputId, ContentPixelRect, ContentReason, ContentResourceId, OutputId,
-    SOPHIA_SHELL_CAPABILITY_CONTENT_DISCRETE_INPUT, SOPHIA_SHELL_CAPABILITY_CONTENT_SURFACE,
-    SOPHIA_SHELL_CAPABILITY_DESCRIPTOR_SWITCHER, SOPHIA_SHELL_CAPABILITY_INDICATOR_ACTIVATION,
-    SOPHIA_SHELL_CAPABILITY_VIEW_INDICATORS, ShellContentRecord, ShellIndicator,
-    ShellIndicatorActivationOutcome, ShellIndicatorActivationStatus, ShellIndicatorSnapshot,
-    TransactionId,
+    ContentAction, ContentAllocationId, ContentAllocationResult, ContentCandidateChunk,
+    ContentFramePermit, ContentGrant, ContentLogicalRect, ContentMargins, ContentOutputFacts,
+    ContentOutputFactsEntry, ContentOutputId, ContentPixelRect, ContentReason, ContentResourceId,
+    OutputId, SOPHIA_SHELL_CAPABILITY_CONTENT_DISCRETE_INPUT,
+    SOPHIA_SHELL_CAPABILITY_CONTENT_SURFACE, SOPHIA_SHELL_CAPABILITY_DESCRIPTOR_SWITCHER,
+    SOPHIA_SHELL_CAPABILITY_INDICATOR_ACTIVATION, SOPHIA_SHELL_CAPABILITY_VIEW_INDICATORS,
+    ShellContentRecord, ShellIndicator, ShellIndicatorActivationOutcome,
+    ShellIndicatorActivationStatus, ShellIndicatorSnapshot, TransactionId,
 };
 use std::{
     os::unix::net::{UnixListener, UnixStream},
@@ -34,6 +34,8 @@ mod files_peer;
 mod files_wire;
 use files_peer::{Message, Peer};
 
+#[path = "support/service_calendar.rs"]
+mod service_calendar;
 #[path = "support/service_fill.rs"]
 mod service_fill;
 #[path = "support/service_multiplex.rs"]
@@ -637,6 +639,29 @@ fn serve_frame(
         },
         "new resource IDs must first appear in global grant order"
     );
+    let chunk = present_frame(
+        stream,
+        output,
+        allocation,
+        expected_candidate,
+        permit_id,
+        presentation_epoch,
+        target_count,
+    );
+    assert_eq!(chunk.surfaces[0].reservation_extent, 48);
+    assert_eq!(chunk.placements[0].resource, resource);
+    resource
+}
+
+fn present_frame(
+    stream: &mut Peer,
+    output: ContentOutputId,
+    allocation: ContentAllocationId,
+    expected_candidate: u64,
+    permit_id: u64,
+    presentation_epoch: u64,
+    target_count: u32,
+) -> ContentCandidateChunk {
     let (demand_tx, ShellContentRecord::FrameDemand(demand)) = receive(stream) else {
         panic!("expected frame demand");
     };
@@ -668,8 +693,7 @@ fn serve_frame(
     assert_eq!(candidate.candidate_generation, expected_candidate);
     assert_eq!(candidate.pacing_permit, permit_id);
     assert_eq!(candidate.target_count, target_count);
-    assert_eq!(chunk.surfaces[0].reservation_extent, 48);
-    assert_eq!(chunk.placements[0].resource, resource);
+    assert_eq!(candidate.interaction_generation, 1);
     assert_eq!(chunk.targets.len(), target_count as usize);
     assert_eq!(end.candidate_generation, candidate.candidate_generation);
     for (kind, epoch) in [(1, 0), (2, presentation_epoch)] {
@@ -688,7 +712,7 @@ fn serve_frame(
             }),
         );
     }
-    resource
+    chunk
 }
 
 fn receive_image(stream: &mut Peer) -> sophia_shell_protocol::shell_files::ShellImageMetadata {

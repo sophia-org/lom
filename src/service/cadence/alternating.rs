@@ -80,7 +80,7 @@ impl<R: ContentRenderer> ShellService<R> {
         {
             return Err("region cadence refused a contaminated, extra or disabled update".into());
         }
-        let ids = current.current.0.map(|placement| {
+        let ids = current.current.panel.map(|placement| {
             placement.map(|p| {
                 let resource = current.resources[p.slot];
                 ContentResourceId {

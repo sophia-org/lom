@@ -91,6 +91,11 @@ impl<R: ContentRenderer> ShellService<R> {
             }
             return Ok(());
         }
+        if let ShellContentRecord::AllocationResult(result) = &record
+            && self.panels.len() == self.facts.outputs.len()
+        {
+            return self.observe_allocation(result);
+        }
         if let ShellContentRecord::ResourceReleased(released) = &record {
             self.release_resource(released)?;
             return Ok(());

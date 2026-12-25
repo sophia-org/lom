@@ -120,6 +120,52 @@ fn retained_hosts_are_bounded_by_exact_allocation_and_grant_identity() {
 }
 
 #[test]
+fn calendar_and_parent_keep_separate_layouts_until_parent_replacement() {
+    use crate::update::Msg;
+
+    let mut hosts = RetainedHosts::default();
+    let panel = |identity| RenderJob {
+        identity,
+        fill: None,
+        region: None,
+        model: model(),
+        width: 1920,
+        height: 24,
+        scale: 1.0,
+    };
+    let mut parent = identity();
+    let (_, buttons) = hosts.scene(panel(parent)).unwrap();
+    let Msg::ToggleCalendar(clock) = buttons[0].message else {
+        panic!("panel should expose the clock");
+    };
+    let mut wrong_role = panel(parent);
+    wrong_role.model.popout = Some(clock);
+    assert!(hosts.scene(wrong_role).is_err());
+    let mut calendar = parent;
+    calendar.allocation.id += 1;
+    for generation in 1..=3 {
+        calendar.allocation.generation = generation;
+        let mut job = panel(calendar);
+        job.model.popout = Some(clock);
+        (job.width, job.height) = (340, 280);
+        let (scene, controls) = hosts.scene(job).unwrap();
+        assert_eq!((scene.width, scene.height), (340, 280));
+        assert_eq!(controls.len(), 3);
+        assert_eq!(controls[0].message, Msg::CalendarStep(clock, -1));
+        assert_eq!(controls[1].message, Msg::CalendarStep(clock, 1));
+        assert_eq!(controls[2].message, Msg::Dismiss(clock));
+        assert_eq!(hosts.scene(panel(parent)).unwrap().1, buttons);
+        assert_eq!(hosts.hosts.len(), 1);
+        let output = hosts.hosts.values().next().unwrap();
+        assert_eq!(output.calendar.as_ref().unwrap().identity, calendar);
+        assert_eq!(output.panel.as_ref().unwrap().identity, parent);
+    }
+    parent.allocation.generation += 1;
+    hosts.scene(panel(parent)).unwrap();
+    assert!(hosts.hosts.values().next().unwrap().calendar.is_none());
+}
+
+#[test]
 fn an_idle_worker_clears_late_wakes_and_reports_disconnect() {
     let (requests, _incoming) = mpsc::sync_channel(1);
     let (completed, completions) = mpsc::sync_channel(1);

@@ -10,13 +10,16 @@ pub(super) struct Placement {
     pub(super) rect: ContentPixelRect,
 }
 
-/// At most three non-overlapping resources make one complete panel.
+/// At most three panel regions and one independently allocated calendar.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(super) struct RasterSet(pub(super) [Option<Placement>; 3]);
+pub(super) struct RasterSet {
+    pub(super) panel: [Option<Placement>; 3],
+    pub(super) popout: Option<Placement>,
+}
 
 impl RasterSet {
     pub(super) fn placements(&self) -> impl Iterator<Item = Placement> + '_ {
-        self.0.iter().flatten().copied()
+        self.panel.iter().flatten().copied().chain(self.popout)
     }
 
     pub(super) fn contains(&self, slot: usize) -> bool {
@@ -127,7 +130,7 @@ impl Panel {
                     .all(|(p, r)| p.rect == r);
             for (index, rect) in regions.into_iter().enumerate() {
                 if retained_layout && !changed[index] {
-                    next.0[index] = self.current.0[index];
+                    next.panel[index] = self.current.panel[index];
                 } else {
                     requested.push((index, rect));
                 }
@@ -135,11 +138,18 @@ impl Panel {
         } else {
             requested.push((0, full));
         }
+        let popup = self.model.popout.and(self.calendar.allocation.as_ref());
         let mut free = self
             .resources
             .iter()
             .enumerate()
-            .take(if supports_regions { RESOURCE_SLOTS } else { 2 })
+            .take(
+                if supports_regions || popup.is_some() || self.current.popout.is_some() {
+                    RESOURCE_SLOTS
+                } else {
+                    2
+                },
+            )
             .filter(|(_, resource)| resource.state == ResourceState::Free)
             .map(|(i, _)| i);
         let mut jobs = VecDeque::new();
@@ -148,8 +158,16 @@ impl Panel {
                 slot: free.next()?,
                 rect,
             };
-            next.0[index] = Some(placement);
+            next.panel[index] = Some(placement);
             jobs.push_back(placement);
+        }
+        if let Some(popup) = popup {
+            let job = Placement {
+                slot: free.next()?,
+                rect: full_rect(popup.pixel.width, popup.pixel.height),
+            };
+            next.popout = Some(job);
+            jobs.push_back(job);
         }
         let old = self
             .current

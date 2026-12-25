@@ -250,6 +250,7 @@ fn actual_widget_click_emits_a_message_before_the_reducer_changes_state() {
 #[test]
 fn workspace_targets_come_from_the_same_masonry_layout_as_pixels() {
     let model = support::model();
+    let clock = model.module_id(5);
     let expected = model
         .workspaces
         .entries
@@ -259,7 +260,8 @@ fn workspace_targets_come_from_the_same_masonry_layout_as_pixels() {
     let mut driver = PreviewDriver::new(model, 1280, 24, 1.0, false).unwrap();
     let (scene, targets) = driver.scene_and_targets();
     assert_eq!((scene.width, scene.height), (1280, 24));
-    assert_eq!(targets.len(), expected);
+    assert_eq!(targets.len(), expected + 1);
+    assert_eq!(targets[expected].message, Msg::ToggleCalendar(clock));
     assert!(targets.iter().all(|target| {
         target.x >= 0
             && target.y >= 0
@@ -273,7 +275,7 @@ fn workspace_targets_come_from_the_same_masonry_layout_as_pixels() {
         let right = &pair[1];
         assert!(left.x as u32 + left.width <= right.x as u32);
     }
-    assert!(targets.iter().all(|target| matches!(
+    assert!(targets[..expected].iter().all(|target| matches!(
         target.message,
         Msg::ActivateWorkspace { indicator, action, .. }
             if indicator == target.indicator && action == target.action
@@ -297,6 +299,11 @@ fn revision_only_retarget_keeps_pixels_geometry_and_old_messages() {
             (prior.x, prior.y, prior.width, prior.height),
             (next.x, next.y, next.width, next.height)
         );
+        if let Msg::ToggleCalendar(owner) = prior.message {
+            assert_eq!(prior, next);
+            assert_eq!(owner, old.module_id(5));
+            continue;
+        }
         assert_eq!(prior.generation, old.workspaces.generation);
         assert_eq!(next.generation, latest.workspaces.generation);
         assert!(
@@ -318,6 +325,104 @@ fn revision_only_retarget_keeps_pixels_geometry_and_old_messages() {
     latest = old.clone();
     latest.workspaces.entries[shown].action = None;
     assert!(lom::ui::retarget_unchanged_panel(&old, &latest, &original).is_none());
+}
+
+#[test]
+fn calendar_buttons_belong_to_the_presented_clock_and_have_distinct_ids() {
+    use std::collections::BTreeSet;
+    let mut model = support::model();
+    model.workspaces.entries[0].id = u64::MAX;
+    model.workspaces.entries[0].action = Some(u64::MAX - 1);
+    let clock = model.module_id(5);
+    let mut panel = PreviewDriver::new(model, 1600, 30, 1.25, false).unwrap();
+    let (_, parent) = panel.scene_and_targets();
+    let toggle = parent.last().unwrap();
+    assert_eq!(toggle.message, Msg::ToggleCalendar(clock));
+    assert!(toggle.x > 1066 && toggle.width > 0);
+    assert_eq!(parent[0].indicator, u64::MAX);
+    assert_eq!(parent[0].action, u64::MAX - 1);
+    assert_eq!(
+        panel.apply(toggle.message.clone()),
+        [Effect::RequestPopout(clock)]
+    );
+
+    // Month controls stay horizontal even when the panel itself is vertical.
+    let mut open = panel.model().clone();
+    open.config.position = lom::config::Position::Left;
+    let mut popup = PreviewDriver::new(open.clone(), 425, 350, 1.25, true).unwrap();
+    let (scene, buttons) = popup.scene_and_targets();
+    assert_eq!(
+        buttons
+            .iter()
+            .map(|t| t.message.clone())
+            .collect::<Vec<_>>(),
+        [
+            Msg::CalendarStep(clock, -1),
+            Msg::CalendarStep(clock, 1),
+            Msg::Dismiss(clock)
+        ]
+    );
+    let mut used: BTreeSet<_> = parent
+        .iter()
+        .flat_map(|t| [t.indicator, t.action])
+        .collect();
+    for button in &buttons {
+        assert!(used.insert(button.indicator));
+        assert_ne!(button.indicator, 0);
+        assert_eq!(button.indicator, button.action);
+        assert!(button.x >= 0 && button.y >= 0 && button.width > 0 && button.height > 0);
+        assert!(button.x as u32 + button.width <= scene.width);
+        assert!(button.y as u32 + button.height <= scene.height);
+    }
+    for pair in buttons.windows(2) {
+        assert_eq!(pair[0].y, pair[1].y);
+        assert!(pair[0].x as u32 + pair[0].width <= pair[1].x as u32);
+    }
+    popup.apply(buttons[1].message.clone());
+    assert!(popup.model().month > open.month);
+    popup.apply(buttons[0].message.clone());
+    assert_eq!(popup.model().month, open.month);
+    assert_eq!(
+        popup.apply(buttons[2].message.clone()),
+        [Effect::WithdrawPopout(clock)]
+    );
+    assert!(popup.scene_and_targets().1.is_empty());
+    popup.apply(Msg::ReplaceConfiguration(open.config));
+    let successor = popup.model().module_id(5);
+    popup.apply(Msg::ToggleCalendar(successor));
+    let month = popup.model().month;
+    for button in buttons {
+        assert!(popup.apply(button.message).is_empty());
+    }
+    assert_eq!(popup.model().month, month);
+    assert_eq!(popup.model().popout, Some(successor));
+}
+
+#[test]
+fn clipped_buttons_cannot_steal_a_neighbouring_clocks_binding() {
+    use lom::config::{ModuleKind, Region};
+    let mut model = support::model();
+    model.config.modules.retain(|m| m.kind == ModuleKind::Clock);
+    model.config.modules[0].format = "%H".into();
+    let mut first = model.config.modules[0].clone();
+    first.region = Region::Start;
+    first.name = "other".into();
+    first.format = "%Y".repeat(12);
+    model.config.modules.push(first);
+    let mut driver = PreviewDriver::new(model, 300, 24, 1.0, false).unwrap();
+    let (_, targets) = driver.scene_and_targets();
+    assert_eq!(targets.len(), 2);
+    assert_eq!(
+        targets[0].message,
+        Msg::ToggleCalendar(driver.model().module_id(1))
+    );
+    assert_eq!(
+        targets[1].message,
+        Msg::ToggleCalendar(driver.model().module_id(0))
+    );
+    assert_ne!(targets[0].indicator, targets[1].indicator);
+    assert!(targets[0].x as u32 + targets[0].width <= 100);
+    assert!(targets[1].x >= 200);
 }
 
 #[test]

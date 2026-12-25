@@ -28,8 +28,23 @@ impl<R: ContentRenderer> ShellService<R> {
     ) -> Result<u64, sophia_shell_client::ShellClientError> {
         #[cfg(feature = "experimental-frame-transactions")]
         if self.frame_mode() {
-            let key = self.frame_key(index, self.next_transaction);
-            let frame = &self.panels[index].frame;
+            let mut key = self.frame_key(index, self.next_transaction);
+            let panel = &self.panels[index];
+            let frame = &panel.frame;
+            // A popout has its own binding and never opens a frame stream.
+            if let Some(popup) = &panel.calendar.allocation
+                && upload.allocation == popup.allocation.id
+                && frame.stream.frame_work_drained()
+            {
+                key.allocation = popup.allocation;
+                return panel.calendar.stream.commit_initial_ring_fill(
+                    &mut self.connection,
+                    key,
+                    fill,
+                    upload,
+                    Instant::now(),
+                );
+            }
             return if frame.stream.key().is_none() {
                 frame.stream.commit_initial_ring_fill(
                     &mut self.connection,
@@ -163,19 +178,17 @@ impl<R: ContentRenderer> ShellService<R> {
     ) -> FillTarget {
         let panel = &self.panels[index];
         let resource = panel.resources[slot];
-        let full_size = (panel.allocation.pixel.width, panel.allocation.pixel.height);
+        let allocation = panel.render_allocation(slot);
+        let full_size = (allocation.pixel.width, allocation.pixel.height);
         let rect = region.unwrap_or(regions::full_rect(full_size.0, full_size.1));
         FillTarget {
             identity: RenderIdentity {
                 grant: self.limits.grant,
                 output: panel.output.output,
-                allocation: panel.allocation.allocation,
-                scale_generation: panel.allocation.scale_generation,
+                allocation: allocation.allocation,
+                scale_generation: allocation.scale_generation,
             },
-            scale: (
-                panel.allocation.scale_numerator,
-                panel.allocation.scale_denominator,
-            ),
+            scale: (allocation.scale_numerator, allocation.scale_denominator),
             current: panel.current,
             full_size,
             region,
@@ -189,8 +202,8 @@ impl<R: ContentRenderer> ShellService<R> {
                     resource.id
                 },
                 resource_generation: resource.generation,
-                allocation: panel.allocation.allocation.id,
-                allocation_generation: panel.allocation.allocation.generation,
+                allocation: allocation.allocation.id,
+                allocation_generation: allocation.allocation.generation,
                 output: panel.output.output.id,
                 output_generation: panel.output.output.generation,
                 topology_generation: self.facts.facts_generation,

@@ -2,6 +2,7 @@
 
 #[cfg(feature = "diagnostic-cpu-reference")]
 mod cadence;
+mod calendar;
 mod custody;
 mod image;
 mod observations;
@@ -188,6 +189,7 @@ pub trait ContentRenderer {
 struct Panel {
     #[cfg(feature = "experimental-frame-transactions")]
     frame: presentation::FrameOutput,
+    calendar: calendar::Calendar,
     target_generations: target_generations::TargetGenerations,
     output: ContentOutputFactsEntry,
     allocation: ContentAllocationResult,
@@ -224,6 +226,7 @@ struct ResourceSlot {
     id: u64,
     generation: u64,
     bytes: u64,
+    popout: bool,
     state: ResourceState,
     release_deadline: Option<Instant>,
 }
@@ -516,6 +519,7 @@ impl<R: ContentRenderer> ShellService<R> {
             self.panels.push(Panel {
                 #[cfg(feature = "experimental-frame-transactions")]
                 frame: Default::default(),
+                calendar: Default::default(),
                 target_generations: Default::default(),
                 output,
                 allocation,
@@ -530,6 +534,7 @@ impl<R: ContentRenderer> ShellService<R> {
                     id: 0,
                     generation: 1,
                     bytes: 0,
+                    popout: false,
                     state: ResourceState::Free,
                     release_deadline: None,
                 }; RESOURCE_SLOTS],
@@ -557,13 +562,11 @@ impl<R: ContentRenderer> ShellService<R> {
         eligible: bool,
     ) -> Result<(), String> {
         let mut message = None;
-        if eligible
-            && action.kind == 1
-            && action.reason == ContentReason::None as u16
-            && action.event_id != 0
+        let fresh = action.reason == ContentReason::None as u16
             && action.event_id > self.activation_high_water
-            && action.grant == self.limits.grant
-        {
+            && action.grant == self.limits.grant;
+        let calendar = fresh && self.calendar_action(&action, eligible)?;
+        if fresh && eligible && action.kind == 1 && !calendar {
             message = self.panels.iter().find_map(|panel| {
                 let presented = panel.presented.as_ref()?;
                 if panel.output.output != action.output
@@ -616,7 +619,7 @@ impl<R: ContentRenderer> ShellService<R> {
         } else {
             None
         };
-        let accepted = publication.is_some();
+        let accepted = calendar || publication.is_some();
         let ack = ContentActionAck {
             grant: action.grant,
             output: action.output,
@@ -646,13 +649,14 @@ impl<R: ContentRenderer> ShellService<R> {
         self.enqueue_action_response(
             ack_transaction,
             &ack,
-            accepted.then_some((activation_transaction, &activation)),
+            publication.map(|_| (activation_transaction, &activation)),
         )
         .map_err(|error| format!("action response admission: {error}"))?;
-        if !accepted {
-            return Ok(());
+        if publication.is_some() {
+            self.pending_activation_events.insert(action.event_id);
+        } else if eligible {
+            self.lifecycle.finish_action(action.event_id);
         }
-        self.pending_activation_events.insert(action.event_id);
         Ok(())
     }
 

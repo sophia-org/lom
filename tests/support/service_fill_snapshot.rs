@@ -275,7 +275,7 @@ const SNAPSHOT: [Mutation; 12] = [
     ("geometry", |s| s.panels[0].allocation.pixel.width -= 1),
     ("topology", |s| s.facts.facts_generation += 1),
     ("current raster set", |s| {
-        s.panels[0].current.0[0] = Some(regions::Placement {
+        s.panels[0].current.panel[0] = Some(regions::Placement {
             slot: 1,
             rect: regions::full_rect(8, 48),
         });

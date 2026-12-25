@@ -31,6 +31,25 @@ impl<R: ContentRenderer> ShellService<R> {
             parent_surface_index: u16::MAX,
             anchor_parent_rect: ContentPixelRect::default(),
         };
+        let mut surfaces = vec![surface];
+        if resources.popout.is_some() {
+            let popup = panel
+                .calendar
+                .allocation
+                .as_ref()
+                .ok_or("calendar lost its allocation")?;
+            surfaces.push(ContentSurface {
+                allocation: popup.allocation,
+                scale_generation: popup.scale_generation,
+                role: 2,
+                edge: edge(self.config.position),
+                margins: popup.margins,
+                reservation_extent: 0,
+                parent_surface_index: 0,
+                anchor_parent_rect: popup.acknowledged_anchor,
+            });
+        }
+        let surface_count = surfaces.len() as u32;
         let placements: Vec<_> = resources
             .placements()
             .map(|placement| {
@@ -40,7 +59,7 @@ impl<R: ContentRenderer> ShellService<R> {
                         id: resource.id,
                         generation: resource.generation,
                     },
-                    surface_index: 0,
+                    surface_index: u16::from(resource.popout),
                     destination_x_px: placement.rect.x,
                     destination_y_px: placement.rect.y,
                 }
@@ -55,7 +74,7 @@ impl<R: ContentRenderer> ShellService<R> {
             facts_generation: self.facts.facts_generation,
             pacing_permit,
             interaction_generation: 1,
-            surface_count: 1,
+            surface_count,
             placement_count,
             target_count,
         };
@@ -63,12 +82,12 @@ impl<R: ContentRenderer> ShellService<R> {
             grant: self.limits.grant,
             candidate_generation: candidate,
             chunk_ordinal: 0,
-            surfaces: vec![surface],
+            surfaces,
             placements,
             targets: targets
                 .iter()
                 .map(|target| ContentTarget {
-                    surface_index: 0,
+                    surface_index: u16::from(calendar::is_control(&target.message)),
                     action_kind: 1,
                     target_id: target.indicator,
                     target_generation: target.target_generation,
@@ -85,7 +104,7 @@ impl<R: ContentRenderer> ShellService<R> {
         let end = ContentCandidateEnd {
             grant: self.limits.grant,
             candidate_generation: candidate,
-            surface_count: 1,
+            surface_count,
             placement_count,
             target_count,
         };

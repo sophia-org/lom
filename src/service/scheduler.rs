@@ -6,6 +6,7 @@ impl<R: ContentRenderer> ShellService<R> {
         self.renderer.clear_completion_wake()?;
         self.progressed = false;
         self.observe()?;
+        self.service_calendars()?;
         let now = Instant::now();
         for panel in &mut self.panels {
             if panel.retry_at.is_some_and(|at| now >= at) {
@@ -84,6 +85,7 @@ impl<R: ContentRenderer> ShellService<R> {
                     let inspect_opacity = plan.inspect_opacity;
                     for job in &plan.jobs {
                         let slot = &mut self.panels[index].resources[job.slot];
+                        slot.popout = plan.next.popout == Some(*job);
                         slot.state = ResourceState::Reserved;
                         slot.bytes =
                             ContentPixels::byte_len(job.rect.width, job.rect.height)? as u64;
@@ -98,18 +100,23 @@ impl<R: ContentRenderer> ShellService<R> {
                     continue;
                 }
                 let panel = &self.panels[index];
-                let scale = f64::from(panel.allocation.scale_numerator)
-                    / f64::from(panel.allocation.scale_denominator);
+                let allocation = panel.render_allocation(placement.slot);
+                let mut render_model = model.clone();
+                if !panel.resources[placement.slot].popout {
+                    render_model.popout = None;
+                }
+                let scale =
+                    f64::from(allocation.scale_numerator) / f64::from(allocation.scale_denominator);
                 let identity = RenderIdentity {
                     grant: self.limits.grant,
                     output: panel.output.output,
-                    allocation: panel.allocation.allocation,
-                    scale_generation: panel.allocation.scale_generation,
+                    allocation: allocation.allocation,
+                    scale_generation: allocation.scale_generation,
                 };
                 #[cfg(feature = "diagnostic-cpu-reference")]
                 self.cadence_attempt()?;
                 if self.renderer.uses_ring_fill() {
-                    if !self.start_fill(index, model.clone(), scale, placement, inspect_opacity)? {
+                    if !self.start_fill(index, render_model, scale, placement, inspect_opacity)? {
                         if let Some(plan) = self.rendering_update.take() {
                             self.free_reserved(index, &plan);
                         }
@@ -120,7 +127,7 @@ impl<R: ContentRenderer> ShellService<R> {
                 } else {
                     self.renderer.submit(
                         identity,
-                        model.clone(),
+                        render_model,
                         placement.rect.width,
                         placement.rect.height,
                         scale,
@@ -200,7 +207,8 @@ impl<R: ContentRenderer> ShellService<R> {
 
     fn render_plan(&self, index: usize) -> Result<Option<UpdatePlan>, String> {
         let panel = &self.panels[index];
-        if !panel.dirty
+        if panel.calendar.opening()
+            || !panel.dirty
             || panel.retry_at.is_some()
             || self.presentations.iter().any(|p| p.panel == index)
             || self.presentations.len() >= self.limits.max_pending_candidates_total as usize

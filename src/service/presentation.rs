@@ -94,11 +94,18 @@ impl<R: ContentRenderer> ShellService<R> {
         }
         let mut pending = if let Some(at) = self.presentations.iter().position(|p| p.panel == panel)
         {
-            let pending = self.presentations.remove(at);
+            let mut pending = self.presentations.remove(at);
             if pending.phase != PresentationPhase::AwaitRender || pending.model != model {
                 return Err("render completion does not belong to the immutable update".into());
             }
-            if pending.targets != content.targets {
+            if pending
+                .update
+                .next
+                .popout
+                .is_some_and(|p| p.slot == pending.slot_index)
+            {
+                pending.targets.append(&mut content.targets);
+            } else if pending.targets != content.targets {
                 return Err("region render changed the immutable update targets".into());
             }
             pending
@@ -181,7 +188,7 @@ impl<R: ContentRenderer> ShellService<R> {
                 self.panels[panel].regions_disabled = true;
             }
             pending.raster.opaque &= opaque;
-            if !pending.update.tiled {
+            if !pending.update.tiled && !self.panels[panel].resources[job.slot].popout {
                 pending.raster.checksum = content.pixels.checksum();
             }
             let slot = &mut self.panels[panel].resources[job.slot];
@@ -201,7 +208,8 @@ impl<R: ContentRenderer> ShellService<R> {
 
     pub(super) fn refresh_interaction(&mut self, index: usize) -> Result<(), String> {
         let panel = &self.panels[index];
-        if panel.dirty
+        if panel.calendar.opening()
+            || panel.dirty
             || panel.retry_at.is_some()
             || !panel.interaction_dirty
             || self.rendering_panel == Some(index)
@@ -216,6 +224,10 @@ impl<R: ContentRenderer> ShellService<R> {
         let Some(presented) = panel.presented.as_ref() else {
             return Ok(());
         };
+        if panel.model.popout.is_some() {
+            self.panels[index].dirty = true;
+            return Ok(());
+        }
         let Some(targets) =
             crate::ui::retarget_unchanged_panel(&presented.model, &panel.model, &presented.targets)
         else {
@@ -388,11 +400,12 @@ impl<R: ContentRenderer> ShellService<R> {
             generation: pending.resource.generation,
         };
         let panel = &self.panels[pending.panel];
+        let allocation = panel.render_allocation(pending.slot_index);
         let upload = sophia_shell_client::RingUpload {
             resource: resource.id,
             resource_generation: resource.generation,
-            allocation: panel.allocation.allocation.id,
-            allocation_generation: panel.allocation.allocation.generation,
+            allocation: allocation.allocation.id,
+            allocation_generation: allocation.allocation.generation,
             output: panel.output.output.id,
             output_generation: panel.output.output.generation,
             topology_generation: self.facts.facts_generation,
@@ -421,7 +434,7 @@ impl<R: ContentRenderer> ShellService<R> {
                     resource_generation: resource.generation,
                     admission_epoch: self.limits.grant.content_grant_epoch,
                     output_id: panel.output.output.id,
-                    allocation_id: panel.allocation.allocation.id,
+                    allocation_id: allocation.allocation.id,
                     topology_generation: self.facts.facts_generation,
                     source_kind: 2,
                     source_format: u32::from_le_bytes(*b"XR24"),

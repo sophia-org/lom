@@ -21,14 +21,18 @@ impl TargetGenerations {
         }
         let mut next = Vec::with_capacity(targets.len());
         for target in targets {
-            let label = model
-                .workspaces
-                .entries
-                .iter()
-                .find(|e| e.id == target.indicator)
-                .ok_or("target lost its indicator")?
-                .name
-                .clone();
+            let label = if matches!(target.message, Msg::ActivateWorkspace { .. }) {
+                model
+                    .workspaces
+                    .entries
+                    .iter()
+                    .find(|e| e.id == target.indicator)
+                    .ok_or("target lost its indicator")?
+                    .name
+                    .clone()
+            } else {
+                String::new()
+            };
             target.target_generation = if let Some((old, _)) = self
                 .previous
                 .iter()
@@ -67,7 +71,7 @@ fn same_meaning(a: &ContentTargetLayout, b: &ContentTargetLayout) -> bool {
                 ..
             },
         ) => ao == bo && ae == be && ai == bi && aa == ba,
-        _ => false,
+        _ => a.message == b.message,
     };
     same_owner
         && a.indicator == b.indicator

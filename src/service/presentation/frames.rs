@@ -39,7 +39,8 @@ impl<R: ContentRenderer> ShellService<R> {
     }
 
     fn eligible_frame(&self, pending: &PendingPresentation) -> bool {
-        pending.uploads == 0
+        pending.update.next.popout.is_none()
+            && pending.uploads == 0
             && pending.update.jobs.len() <= 1
             && pending.update.old.len() <= 1
             && (!self.renderer.supports_regions() || pending.update.tiled)

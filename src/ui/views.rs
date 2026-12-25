@@ -1,6 +1,6 @@
 use crate::{
     config::{Color as ModelColor, ModuleKind, Position, Region, Style},
-    model::Model,
+    model::{Model, ModuleId},
     modules,
     update::Msg,
 };
@@ -213,10 +213,23 @@ pub fn panel_view(model: &Model, width: f64, height: f64) -> impl WidgetView<UiS
         .background_color(color(model.theme.defaults.background))
 }
 
+/// Keep the live hit map in the same order as the header's buttons.
+pub(super) fn calendar_buttons(model: &Model) -> Option<(ModuleId, [Msg; 3])> {
+    let id = model.popout.filter(|id| model.owns(*id))?;
+    (model.config.modules[id.index].kind == ModuleKind::Clock).then_some((
+        id,
+        [
+            Msg::CalendarStep(id, -1),
+            Msg::CalendarStep(id, 1),
+            Msg::Dismiss(id),
+        ],
+    ))
+}
+
 /// Calendar content for the current local popout intent; no allocation is implied.
 pub fn calendar_view(model: &Model) -> impl WidgetView<UiState> + use<> {
     let mut rows: Vec<BoxView> = Vec::new();
-    if let Some(id) = model.popout.filter(|id| model.owns(*id)) {
+    if let Some((id, [previous, next, dismiss])) = calendar_buttons(model) {
         let config = &model.config.modules[id.index];
         let style = model.theme.resolve(config);
         let mut header_style = style.clone();
@@ -230,10 +243,10 @@ pub fn calendar_view(model: &Model) -> impl WidgetView<UiState> + use<> {
         );
         rows.push(
             flex_row((
-                control("‹".into(), &style, Msg::CalendarStep(id, -1), 24.0),
+                control("‹".into(), &style, previous, 24.0),
                 text(model.month.format("%B %Y").to_string(), &style),
-                control("›".into(), &style, Msg::CalendarStep(id, 1), 24.0),
-                control("×".into(), &style, Msg::Dismiss(id), 24.0),
+                control("›".into(), &style, next, 24.0),
+                control("×".into(), &style, dismiss, 24.0),
             ))
             .gap(4.px())
             .boxed(),

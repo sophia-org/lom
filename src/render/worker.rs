@@ -30,11 +30,21 @@ struct RenderJob {
     scale: f64,
 }
 
-type HostKey = (u64, u64, u64, u64, u64, u64, u64);
+struct RetainedHost {
+    identity: RenderIdentity,
+    geometry: (u32, u32, u64),
+    driver: PreviewDriver,
+}
+
+#[derive(Default)]
+struct OutputHosts {
+    panel: Option<RetainedHost>,
+    calendar: Option<RetainedHost>,
+}
 
 #[derive(Default)]
 struct RetainedHosts {
-    hosts: std::collections::BTreeMap<HostKey, (PreviewDriver, u32, u32, u64)>,
+    hosts: std::collections::BTreeMap<(u64, u64, u64, u64), OutputHosts>,
 }
 
 impl RetainedHosts {
@@ -48,29 +58,45 @@ impl RetainedHosts {
             identity.grant.content_grant_epoch,
             identity.output.id,
             identity.output.generation,
-            identity.allocation.id,
-            identity.allocation.generation,
-            identity.scale_generation,
         );
-        // A replacement allocation/grant cannot inherit another host's widget
-        // state. Unaffected outputs keep their existing Xilem/Masonry roots.
         self.hosts
             .retain(|old, _| (old.0, old.1) == (key.0, key.1) && (old.2 != key.2 || *old == key));
-        if let Some((host, width, height, scale)) = self.hosts.get_mut(&key) {
-            if (*width, *height, *scale) != (job.width, job.height, job.scale.to_bits()) {
-                return Err("allocation geometry changed without a new generation".into());
-            }
-            host.reconcile_model(job.model);
-            return Ok(host.scene_and_targets());
-        }
-        if self.hosts.len() >= 16 {
+        if self.hosts.len() >= 16 && !self.hosts.contains_key(&key) {
             return Err("retained UI host limit exhausted".into());
         }
-        let mut host = PreviewDriver::new(job.model, job.width, job.height, job.scale, false)?;
-        let scene = host.scene_and_targets();
-        self.hosts
-            .insert(key, (host, job.width, job.height, job.scale.to_bits()));
-        Ok(scene)
+        let output = self.hosts.entry(key).or_default();
+        let calendar = job.model.popout.is_some();
+        let (slot, sibling) = if calendar {
+            (&mut output.calendar, &mut output.panel)
+        } else {
+            (&mut output.panel, &mut output.calendar)
+        };
+        if sibling
+            .as_ref()
+            .is_some_and(|host| host.identity == identity)
+        {
+            return Err("allocation role changed without a new generation".into());
+        }
+        let geometry = (job.width, job.height, job.scale.to_bits());
+        if let Some(host) = slot
+            && host.identity == identity
+        {
+            if host.geometry != geometry {
+                return Err("allocation geometry changed without a new generation".into());
+            }
+            host.driver.reconcile_model(job.model);
+            return Ok(host.driver.scene_and_targets());
+        }
+        // A new parent invalidates its calendar. A new calendar keeps its parent.
+        if !calendar {
+            *sibling = None;
+        }
+        let host = slot.insert(RetainedHost {
+            identity,
+            geometry,
+            driver: PreviewDriver::new(job.model, job.width, job.height, job.scale, calendar)?,
+        });
+        Ok(host.driver.scene_and_targets())
     }
 }
 
