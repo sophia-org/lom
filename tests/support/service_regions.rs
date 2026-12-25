@@ -257,6 +257,21 @@ fn admission_reserves_the_whole_update_before_any_offer() {
 }
 
 #[test]
+fn admission_never_exceeds_the_distinct_resource_id_limit() {
+    let mut session = session::Session::new(24);
+    let model = session.service.panels[0].model.clone();
+    session.frame(&model);
+    let model = session.set(1, 1);
+    let limit = std::mem::replace(&mut session.service.limits.max_resource_ids, 1);
+    for _ in 0..100 {
+        assert_eq!(session.service.step().unwrap(), 0);
+    }
+    assert_eq!(session.service.next_resource, 2);
+    session.service.limits.max_resource_ids = limit;
+    assert_eq!(session.frame(&model).uploads, 3);
+}
+
+#[test]
 fn an_unoffered_nonopaque_region_frees_reservations_without_spending_generations() {
     let mut session = session::Session::new(24);
     let model = session.service.panels[0].model.clone();

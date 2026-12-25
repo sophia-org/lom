@@ -130,6 +130,16 @@ fn serve(listener: &UnixListener, controls: &mpsc::Receiver<Control>, seen: &mps
 /// higher id is admitted, Sophia accepts neither generation of the lower one.
 #[test]
 fn sft_refused_first_use_takes_a_new_id_after_the_other_panel_is_admitted() {
+    retry_after_refused_first_use(4096);
+}
+
+/// Sophia limits distinct admitted ids, so the refused one must not use up room.
+#[test]
+fn sft_refused_first_use_does_not_spend_the_id_budget() {
+    retry_after_refused_first_use(2);
+}
+
+fn retry_after_refused_first_use(max_resource_ids: u32) {
     let (send, seen) = mpsc::channel();
     let mut session = Session::with_server(
         (WIDTH, HEIGHT, crate::config::Position::Top),
@@ -138,6 +148,7 @@ fn sft_refused_first_use_takes_a_new_id_after_the_other_panel_is_admitted() {
         move |listener, controls, _, _| serve(&listener, &controls, &send),
     );
     session.service.renderer.regions = false;
+    session.service.limits.max_resource_ids = max_resource_ids;
     assert_eq!(session.service.panels.len(), 2);
     let deadline = Instant::now() + Duration::from_secs(10);
     let mut next = || loop {
