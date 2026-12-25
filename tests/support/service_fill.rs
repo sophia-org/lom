@@ -160,7 +160,9 @@ fn present_fills(
             #[cfg(feature = "experimental-frame-transactions")]
             Message::Frame(record) => panic!("SFT record on r10 fixture: {record:?}"),
             #[cfg(feature = "experimental-frame-transactions")]
-            Message::RefusedImage(offer) => panic!("SFT refusal on r10 fixture: {offer:?}"),
+            Message::RefusedImage(offer, expired) => {
+                panic!("SFT refusal on r10 fixture: {offer:?} {expired}")
+            }
         };
         match record {
             ShellContentRecord::FrameDemand(demand) => send_tx(

@@ -12,7 +12,8 @@ use std::{
 
 pub enum Message {
     #[cfg(feature = "experimental-frame-transactions")]
-    RefusedImage(RingOffer),
+    /// Refused before admission; true when the stream had already expired.
+    RefusedImage(RingOffer, bool),
     #[cfg(feature = "experimental-frame-transactions")]
     Frame(Box<ShellFrameRecord>),
     Content(TransactionId, Box<ShellContentRecord>),
@@ -25,7 +26,9 @@ enum Command {
     // This shared peer is also compiled by the r10-only integration suite.
     #[allow(dead_code)]
     #[cfg(feature = "experimental-frame-transactions")]
-    RefuseNextFrame,
+    RefuseNextFrame {
+        expired: bool,
+    },
     #[allow(dead_code)]
     #[cfg(feature = "experimental-frame-transactions")]
     Frame(ShellFrameRecord),
@@ -48,8 +51,10 @@ impl Peer {
     // SFT scenarios live in the in-crate region suite; r10 integration reuses this peer.
     #[allow(dead_code)]
     #[cfg(feature = "experimental-frame-transactions")]
-    pub fn refuse_next_frame(&self) {
-        self.command.send(Command::RefuseNextFrame).unwrap();
+    pub fn refuse_next_frame(&self, expired: bool) {
+        self.command
+            .send(Command::RefuseNextFrame { expired })
+            .unwrap();
     }
     #[allow(dead_code)]
     #[cfg(feature = "experimental-frame-transactions")]
@@ -177,7 +182,9 @@ fn run(
     #[cfg(feature = "experimental-frame-transactions")]
     let mut frame_submissions = Vec::new();
     #[cfg(feature = "experimental-frame-transactions")]
-    let mut refuse_next_frame = false;
+    let mut refuse_next_frame = None;
+    #[cfg(feature = "experimental-frame-transactions")]
+    let mut opened = None;
     let limits = ContentLimits::prototype(super::GRANT);
     wire.object(
         "limits",
@@ -217,23 +224,9 @@ fn run(
         while negotiated && let Ok(command) = commands.try_recv() {
             match command {
                 #[cfg(feature = "experimental-frame-transactions")]
-                Command::RefuseNextFrame => refuse_next_frame = true,
+                Command::RefuseNextFrame { expired } => refuse_next_frame = Some(expired),
                 #[cfg(feature = "experimental-frame-transactions")]
-                Command::Frame(record) => {
-                    let sequence = wire.next_sequence();
-                    let bytes = encode_shell_frame_record(
-                        ShellFileHeader {
-                            kind: record.kind(),
-                            connection_epoch: EPOCH,
-                            submission_id: 0,
-                            sequence,
-                        },
-                        &record,
-                        13,
-                    )
-                    .unwrap();
-                    wire.event_raw(&bytes);
-                }
+                Command::Frame(record) => emit_frame(&mut wire, &record),
                 Command::Stop => return,
                 Command::Barrier(done) => done.send(()).unwrap(),
                 Command::HoldSlotReleases(true) => {
@@ -296,12 +289,25 @@ fn run(
             ) {
                 let record =
                     decode_shell_frame_record(bytes, ShellFileClass::Candidate, 13, 8192).unwrap();
+                if let ShellFrameRecord::Open { transaction, key } = &record {
+                    opened = Some((*transaction, *key));
+                }
                 if let ShellFrameRecord::Commit(frame) = &record
-                    && refuse_next_frame
+                    && let Some(expired) = refuse_next_frame.take()
                 {
-                    refuse_next_frame = false;
                     if let Some(offer) = frame.image {
-                        messages.send(Message::RefusedImage(offer)).unwrap();
+                        messages
+                            .send(Message::RefusedImage(offer, expired))
+                            .unwrap();
+                    }
+                    if expired {
+                        let (transaction, key) = opened.expect("commit on an open stream");
+                        let closed = ShellFrameRecord::Closed {
+                            transaction,
+                            key,
+                            reason: ContentReason::Timeout as u16,
+                        };
+                        emit_frame(&mut wire, &closed);
                     }
                     let refusal = ShellFrameRecord::Refused {
                         transaction: frame.transaction,
@@ -310,22 +316,13 @@ fn run(
                         stream_id: frame.candidate.pacing_permit,
                         candidate_generation: frame.candidate.candidate_generation,
                         request_kind: ShellFileKind::FrameCommit,
-                        reason: ContentReason::Budget as u16,
+                        reason: if expired {
+                            ContentReason::Stale
+                        } else {
+                            ContentReason::Budget
+                        } as u16,
                     };
-                    let sequence = wire.next_sequence();
-                    wire.event_raw(
-                        &encode_shell_frame_record(
-                            ShellFileHeader {
-                                kind: refusal.kind(),
-                                connection_epoch: EPOCH,
-                                submission_id: 0,
-                                sequence,
-                            },
-                            &refusal,
-                            13,
-                        )
-                        .unwrap(),
-                    );
+                    emit_frame(&mut wire, &refusal);
                     continue;
                 }
                 if let ShellFrameRecord::Commit(frame) = &record
@@ -726,6 +723,17 @@ fn image_formats_record(dma: bool) -> Vec<u8> {
     .unwrap();
     encode_shell_file_record_at_revision(object_header(ShellFileKind::ImageFormats), &body, 10)
         .unwrap()
+}
+
+#[cfg(feature = "experimental-frame-transactions")]
+fn emit_frame(wire: &mut Wire, record: &ShellFrameRecord) {
+    let header = ShellFileHeader {
+        kind: record.kind(),
+        connection_epoch: EPOCH,
+        submission_id: 0,
+        sequence: wire.next_sequence(),
+    };
+    wire.event_raw(&encode_shell_frame_record(header, record, 13).unwrap());
 }
 
 fn emit(wire: &mut Wire, transaction: TransactionId, record: ShellContentRecord) {

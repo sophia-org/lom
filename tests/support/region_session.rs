@@ -114,7 +114,9 @@ pub(in crate::service) enum Control {
     #[cfg(feature = "experimental-frame-transactions")]
     FrameAction(bool),
     #[cfg(feature = "experimental-frame-transactions")]
-    RefuseNextFrame,
+    RefuseNextFrame {
+        expired: bool,
+    },
     HoldSlots(bool),
     HoldResources(bool),
     Barrier(mpsc::Sender<()>),
@@ -226,7 +228,7 @@ fn server(
                 #[cfg(feature = "experimental-frame-transactions")]
                 Control::FrameAction(before) => stream.action_before = Some(before),
                 #[cfg(feature = "experimental-frame-transactions")]
-                Control::RefuseNextFrame => peer.refuse_next_frame(),
+                Control::RefuseNextFrame { expired } => peer.refuse_next_frame(expired),
                 Control::Stop => return,
                 Control::Barrier(done) => {
                     peer.synchronize();
@@ -283,10 +285,13 @@ fn server(
         };
         let (tx, record) = match message {
             #[cfg(feature = "experimental-frame-transactions")]
-            Message::RefusedImage(offer) => {
+            Message::RefusedImage(offer, expired) => {
+                // Sophia records a generation only when it admits the image.
                 let key = (offer.resource, offer.resource_generation);
-                assert!(!accepted.contains_key(&key));
-                record_identity(key, &mut high_water, &mut greatest);
+                assert_next_identity(key, &high_water, greatest);
+                if expired {
+                    stream.expire();
+                }
                 continue;
             }
             #[cfg(feature = "experimental-frame-transactions")]
@@ -469,14 +474,24 @@ fn server(
 }
 
 fn record_identity(key: (u64, u64), high_water: &mut BTreeMap<u64, u64>, greatest: &mut u64) {
-    if let Some(previous) = high_water.insert(key.0, key.1) {
-        assert_eq!(key.1, previous + 1);
-    } else {
-        assert!(key.0 > *greatest);
-        assert_eq!(key.1, 1);
-        *greatest = key.0;
-    }
+    assert_next_identity(key, high_water, *greatest);
+    high_water.insert(key.0, key.1);
+    *greatest = key.0.max(*greatest);
     assert!(*greatest <= RESOURCE_SLOTS as u64, "identity leak");
+}
+
+fn assert_next_identity(
+    (id, generation): (u64, u64),
+    high_water: &BTreeMap<u64, u64>,
+    greatest: u64,
+) {
+    let admitted = high_water.get(&id).copied();
+    assert!(admitted.is_some() || id > greatest, "new id must increase");
+    assert_eq!(
+        generation,
+        admitted.unwrap_or(0) + 1,
+        "resource {id} must follow its last admitted generation"
+    );
 }
 
 impl Session {

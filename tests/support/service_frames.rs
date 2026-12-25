@@ -14,6 +14,12 @@ pub(super) struct Script {
 }
 
 impl Script {
+    /// The peer has already published the timeout close.
+    pub(super) fn expire(&mut self) {
+        assert!(self.commit.is_none());
+        self.key = None;
+    }
+
     pub(super) fn cancel(
         &mut self,
         peer: &Peer,
@@ -199,6 +205,11 @@ fn established() -> Session {
     session.frame(&model);
     let model = session.set(1, 1);
     session.frame(&model);
+    // A late release would move the next image to a slot that was never used.
+    session.until(|service| {
+        let resources = &service.panels[0].resources;
+        resources.iter().all(|r| r.state != ResourceState::Retiring)
+    });
     session
 }
 
@@ -323,7 +334,7 @@ fn sft_actions_follow_exact_presented_order_in_the_same_journal() {
 #[test]
 fn sft_explicit_unadmitted_refusal_keeps_the_display_and_falls_back() {
     let mut session = established();
-    session.control(super::session::Control::RefuseNextFrame);
+    session.control(super::session::Control::RefuseNextFrame { expired: false });
     let model = session.set(2, 1);
     let frame = session.frame(&model);
     assert_eq!(frame.generation, 4, "refused identity is spent");
@@ -337,6 +348,19 @@ fn sft_explicit_unadmitted_refusal_keeps_the_display_and_falls_back() {
         session.service.panels[0].frame.stream.state(),
         sophia_shell_client::FrameStreamState::Closed
     );
+}
+
+/// t409: the credit expires as the frame arrives, so Sophia closes the stream and
+/// refuses the frame before its image is admitted. The peer checks that the
+/// ordinary upload that follows still offers the unspent generation.
+#[test]
+fn sft_expired_credit_refusal_keeps_the_resource_generation() {
+    let mut session = established();
+    session.control(super::session::Control::RefuseNextFrame { expired: true });
+    let model = session.set(2, 1);
+    let frame = session.frame(&model);
+    assert!(!frame.stream);
+    assert_eq!(frame.uploads, 1, "refused copy was not admitted");
 }
 
 // A foreign transaction distinguishes registered metadata from an unknown generation without settling it.
