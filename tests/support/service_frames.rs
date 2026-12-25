@@ -5,6 +5,9 @@ use sophia_shell_protocol::ContentCandidateOutcome;
 use sophia_shell_protocol::shell_files::*;
 use std::collections::VecDeque;
 
+#[path = "service_frames_two_panels.rs"]
+mod two_panels;
+
 #[derive(Default)]
 pub(super) struct Script {
     pub(super) action_before: Option<bool>,

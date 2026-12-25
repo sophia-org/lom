@@ -19,7 +19,7 @@ use std::{
     sync::{atomic::AtomicU64, mpsc},
 };
 
-const GRANT: ContentGrant = ContentGrant {
+pub(super) const GRANT: ContentGrant = ContentGrant {
     connection_epoch: files_wire::EPOCH,
     content_grant_epoch: 9,
 };
@@ -480,13 +480,16 @@ fn record_identity(key: (u64, u64), high_water: &mut BTreeMap<u64, u64>, greates
     assert!(*greatest <= RESOURCE_SLOTS as u64, "identity leak");
 }
 
-fn assert_next_identity(
+pub(super) fn assert_next_identity(
     (id, generation): (u64, u64),
     high_water: &BTreeMap<u64, u64>,
     greatest: u64,
 ) {
     let admitted = high_water.get(&id).copied();
-    assert!(admitted.is_some() || id > greatest, "new id must increase");
+    assert!(
+        admitted.is_some() || id > greatest,
+        "new resource id {id} must exceed the highest admitted id {greatest}"
+    );
     assert_eq!(
         generation,
         admitted.unwrap_or(0) + 1,
@@ -537,6 +540,28 @@ impl Session {
         real: RendererWorker,
         revision: u16,
     ) -> Self {
+        Self::with_server(
+            (width, height, position),
+            real,
+            revision,
+            move |listener, controls, frames, acks| {
+                server(listener, width, height, controls, frames, revision, acks);
+            },
+        )
+    }
+
+    pub(super) fn with_server(
+        (width, height, position): (u32, u32, Position),
+        real: RendererWorker,
+        revision: u16,
+        serve: impl FnOnce(
+            UnixListener,
+            mpsc::Receiver<Control>,
+            mpsc::Sender<Frame>,
+            mpsc::Sender<ContentActionAck>,
+        ) + Send
+        + 'static,
+    ) -> Self {
         let path = std::env::temp_dir().join(format!(
             "lom-regions-{}-{}.sock",
             std::process::id(),
@@ -546,9 +571,7 @@ impl Session {
         let (commands, controls) = mpsc::channel();
         let (send, frames) = mpsc::channel();
         let (ack_send, _action_acks) = mpsc::channel();
-        let server = std::thread::spawn(move || {
-            server(listener, width, height, controls, send, revision, ack_send)
-        });
+        let server = std::thread::spawn(move || serve(listener, controls, send, ack_send));
         let caps = SOPHIA_SHELL_CAPABILITY_CONTENT_SURFACE
             | SOPHIA_SHELL_CAPABILITY_DESCRIPTOR_SWITCHER
             | SOPHIA_SHELL_CAPABILITY_VIEW_INDICATORS
