@@ -168,6 +168,29 @@ Exit: deterministic tests cover open, navigation/action, replacement,
 dismissal/timeout, placement rejection, parent/epoch loss and retirement,
 including fractional scaling. No local popup intent is recorded as visibility.
 
+On December 25, `2338b8a` implemented this lifecycle. The private-socket
+tests in `tests/support/service_calendar.rs` exercise a 5/4 scale, exact
+anchor, coherent replacement, stale dismissal, forced invalidation,
+timeout, refusal, retirement and release. Both frame-stream tests switch
+to ordinary candidates on the same binding. Test revision `11ca48c`
+also invalidates the parent of a presented calendar and checks that
+the service stops using that binding. The full `tools/check.sh` passed
+on that test revision, including all three runs of this regression.
+
+Guest `captures/boot2` on `niltempus-18350509e9db410207ef` used
+Sophia `d9a0ab32e` and Lom `2338b8a` on two 1280×800 outputs. Both
+clock edges opened the calendar, previous and next restored the original
+month, and close allowed reopening. An outside click dismissed it.
+Only the following click switched workspaces. The journal recorded
+actions and the capture recipe reported colour summaries. Evidence on
+Crunch is under `~/.local/state/t331/t081-guest-captures`, bound by
+`COMPONENTS.SHA256SUMS` in `~/.local/state/t331/t407-calendar.p67oITE8`.
+
+The guest denied direct GPU access and failed the strict installed check
+on that permission. Lom reported PeerClosed after logout in this boot.
+Session recorded completed logout and exited zero. Installed GPU,
+hardware and soak acceptance remain with t008 and t009.
+
 ### t006
 
 On December 18 the panel began measuring a permit's usable time from
