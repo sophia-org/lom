@@ -579,10 +579,11 @@ impl<R: ContentRenderer> ShellService<R> {
                 if slot.state != ResourceState::Staging {
                     return Err("refused frame changed a live resource".into());
                 }
-                slot.generation = slot
-                    .generation
-                    .checked_add(1)
-                    .ok_or("resource generation exhausted")?;
+                // Session spends a generation only on admission. A higher id may
+                // be admitted before the retry, so an unadmitted id is dropped.
+                if slot.generation == 1 {
+                    slot.id = 0;
+                }
                 slot.state = ResourceState::Free;
                 slot.bytes = 0;
             }

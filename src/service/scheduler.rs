@@ -228,14 +228,14 @@ impl<R: ContentRenderer> ShellService<R> {
             return Ok(None);
         };
         let mut bytes = 0;
-        let mut new_ids = 0;
+        let mut ids = 0;
         for job in &plan.jobs {
             let size = ContentPixels::byte_len(job.rect.width, job.rect.height)? as u64;
             if size > self.limits.max_resource_bytes || size > self.limits.max_staging_bytes {
                 return Err("panel cannot fit the negotiated resource budget".into());
             }
             bytes += size;
-            new_ids += u64::from(panel.resources[job.slot].id == 0);
+            ids += usize::from(panel.resources[job.slot].id == 0);
         }
         if bytes > self.limits.max_resident_bytes {
             return Err("panel cannot fit the negotiated resource budget".into());
@@ -255,19 +255,16 @@ impl<R: ContentRenderer> ShellService<R> {
             ) {
                 credit += slot.bytes;
             }
-            if slot.id == 0
-                && matches!(slot.state, ResourceState::Reserved | ResourceState::Staging)
+            // Session limits distinct ids; a dropped one was never admitted.
+            if slot.id != 0
+                || matches!(slot.state, ResourceState::Reserved | ResourceState::Staging)
             {
-                new_ids += 1;
+                ids += 1;
             }
         }
-        let ids_fit = self
-            .next_resource
-            .checked_add(new_ids)
-            .is_some_and(|next| next <= u64::from(self.limits.max_resource_ids) + 1);
         Ok((credit + bytes <= self.limits.max_resident_bytes
             && live + plan.jobs.len() <= self.limits.max_live_resources as usize
-            && ids_fit)
+            && ids <= self.limits.max_resource_ids as usize)
             .then_some(plan))
     }
 
