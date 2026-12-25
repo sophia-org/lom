@@ -169,6 +169,31 @@ fn run_session(
     renderer: impl ContentRenderer,
     run: impl FnOnce(&mut Peer) + Send + 'static,
 ) {
+    drive_session(revision, renderer, move |peer, _| run(peer)).unwrap();
+}
+
+#[test]
+fn losing_the_parent_ends_the_visible_calendar_binding() {
+    let result = drive_session(10, RendererWorker::start_cpu().unwrap(), |peer, parent| {
+        let (panel, _) = present(peer, 1, false);
+        let (tx, request) = open(peer, &panel, 41);
+        send_tx(
+            peer,
+            tx,
+            ShellContentRecord::AllocationResult(allocation(request, POPUP)),
+        );
+        let _ = present(peer, 2, true);
+        retire(peer, panel);
+        invalidate(peer, parent);
+    });
+    assert_eq!(result.unwrap_err(), "panel allocation invalidated");
+}
+
+fn drive_session(
+    revision: u16,
+    renderer: impl ContentRenderer,
+    run: impl FnOnce(&mut Peer, ContentAllocationResult) + Send + 'static,
+) -> Result<(), String> {
     let path = std::env::temp_dir().join(format!(
         "lom-calendar-{}-{}.sock",
         std::process::id(),
@@ -208,12 +233,13 @@ fn run_session(
             panic!("expected panel request");
         };
         assert_eq!(request.role, 1);
+        let parent = allocation(request, PANEL);
         send_tx(
             &mut peer,
             tx,
-            ShellContentRecord::AllocationResult(allocation(request, PANEL)),
+            ShellContentRecord::AllocationResult(parent.clone()),
         );
-        run(&mut peer);
+        run(&mut peer, parent);
         peer.no_message();
         peer
     });
@@ -252,15 +278,17 @@ fn run_session(
     )
     .unwrap();
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
-    while !server.is_finished() {
+    let mut result = Ok(());
+    while result.is_ok() && !server.is_finished() {
         assert!(
             std::time::Instant::now() < deadline,
             "calendar service stalled"
         );
-        service.step().unwrap();
+        result = service.step().map(|_| ());
         std::thread::yield_now();
     }
     drop(server.join().unwrap());
+    result
 }
 
 fn allocation(
