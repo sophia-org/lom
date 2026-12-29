@@ -11,6 +11,10 @@ use peer::Readback;
 use sophia_pixel_transfer::Area;
 use std::io::Write;
 
+fn check_released(pixels: ContentPixels, original: *const u8) {
+    assert_eq!(pixels.bytes().as_ptr(), original);
+}
+
 fn scene(w: u32, h: u32, frame: u64) -> lom::ui::PreviewScene {
     let (config, theme) =
         parse_shell_config(include_str!("../../../examples/minimal/shell.kdl")).unwrap();

@@ -6,6 +6,16 @@ use peer::Readback;
 use pixels::ContentPixels;
 use sophia_pixel_transfer::Area;
 
+fn check_released(pixels: ContentPixels, original: *const u8) {
+    assert_eq!(pixels.bytes().as_ptr(), original);
+    // The CPU sender can reclaim the same allocation after the exact release.
+    #[cfg(feature = "experimental-panel-transfer")]
+    {
+        let bytes = pixels.into_bytes();
+        assert_eq!(bytes.as_ptr(), original);
+    }
+}
+
 // Simulate only Vello's RGBA output. The conversion and the buffer
 // moved into the SDK are Lom's real ContentPixels. Generate a complete
 // readback independently for each offer, including unchanged pixels.

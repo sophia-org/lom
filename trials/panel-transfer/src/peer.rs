@@ -261,7 +261,7 @@ pub fn run(
             event(&r, b"PT3R", ids, seq + 2, number, resource, frame);
             assert_eq!(r[64..88], [0; 24]);
             let held = sender.release(key, Outcome::Accepted).unwrap();
-            assert_eq!(held.0.bytes().as_ptr(), ptr);
+            super::check_released(held.0, ptr);
             link.write(
                 ack,
                 &encode_shell_file_ack(ShellFileAck {
