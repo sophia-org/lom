@@ -3,7 +3,8 @@ use sophia_9p_client::pipeline::Pipeline;
 use sophia_shell_client::{ShellClientOptions, ShellConnection};
 use std::{ffi::OsStr, os::fd::FromRawFd, os::unix::net::UnixStream, path::Path, time::Duration};
 
-fn descriptor(value: &OsStr) -> Result<i32, String> {
+/// Parse the exclusive launch channel number without adopting it.
+pub fn descriptor(value: &OsStr) -> Result<i32, String> {
     let value = value.to_str().ok_or("non-UTF-8 SOPHIA_LAUNCH_AUTH_FD")?;
     if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
         return Err("invalid SOPHIA_LAUNCH_AUTH_FD".into());
@@ -15,7 +16,7 @@ fn descriptor(value: &OsStr) -> Result<i32, String> {
         .ok_or_else(|| "SOPHIA_LAUNCH_AUTH_FD must name a non-stdio descriptor".into())
 }
 
-fn adopt(fd: i32) -> Result<UnixStream, String> {
+pub(super) fn adopt(fd: i32) -> Result<UnixStream, String> {
     // The launch contract transfers this fd exclusively to the process.
     // Validate before opening anything that could reuse a closed descriptor.
     let flags = unsafe { libc::fcntl(fd, libc::F_GETFD) };
@@ -53,7 +54,15 @@ pub(super) fn connect(
     if stopping() {
         return Err("shell stopping".into());
     }
-    let role = UnixStream::connect(path).map_err(|error| error.to_string())?;
+    #[cfg(feature = "experimental-panel-transfer")]
+    let role = if options == sophia_shell_client::panel_trial::options(options.handshake_timeout) {
+        crate::panel_stream::connect(path.as_ref())
+    } else {
+        UnixStream::connect(path)
+    };
+    #[cfg(not(feature = "experimental-panel-transfer"))]
+    let role = UnixStream::connect(path);
+    let role = role.map_err(|error| error.to_string())?;
     let mut auth = sophia_launch_client::Client::with_timeout(
         role,
         relay,

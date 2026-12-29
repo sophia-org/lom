@@ -5,6 +5,8 @@ use std::path::Path;
 mod worker;
 pub use sophia_shell_gpu::{GpuAdmissionEvidence, GpuGrant};
 pub use worker::RendererWorker;
+#[cfg(all(target_os = "linux", feature = "experimental-panel-sheet"))]
+pub use worker::panel;
 mod cpu;
 
 /// Lom-specific pixel and diagnostic adaptation. The inner owner retains GPU

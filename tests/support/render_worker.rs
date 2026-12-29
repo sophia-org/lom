@@ -5,7 +5,7 @@ use chrono::{DateTime, Utc};
 #[path = "redraw_attribution.rs"]
 mod redraw_attribution;
 
-fn model() -> Model {
+pub(super) fn model() -> Model {
     let (config, theme) =
         parse_shell_config(include_str!("../../examples/minimal/shell.kdl")).unwrap();
     Model::new(config, theme, 1, DateTime::<Utc>::UNIX_EPOCH.fixed_offset())
@@ -20,7 +20,10 @@ fn mailbox_allows_only_one_job_and_reports_one_completion() {
         dma: false,
         cpu: false,
         regions: false,
-        #[cfg(feature = "diagnostic-cpu-reference")]
+        #[cfg(any(
+            feature = "diagnostic-cpu-reference",
+            feature = "experimental-panel-transfer"
+        ))]
         copy: false,
         requests,
         completions,
@@ -51,7 +54,10 @@ fn expired_worker_job_is_quarantined_instead_of_reused() {
         dma: false,
         cpu: false,
         regions: false,
-        #[cfg(feature = "diagnostic-cpu-reference")]
+        #[cfg(any(
+            feature = "diagnostic-cpu-reference",
+            feature = "experimental-panel-transfer"
+        ))]
         copy: false,
         requests,
         completions,
@@ -64,7 +70,7 @@ fn expired_worker_job_is_quarantined_instead_of_reused() {
     assert!(worker.submit(identity(), model(), 8, 48, 2.0).is_err());
 }
 
-fn identity() -> RenderIdentity {
+pub(super) fn identity() -> RenderIdentity {
     RenderIdentity {
         grant: sophia_shell_protocol::ContentGrant {
             connection_epoch: 1,
@@ -174,7 +180,10 @@ fn an_idle_worker_clears_late_wakes_and_reports_disconnect() {
         dma: false,
         cpu: false,
         regions: false,
-        #[cfg(feature = "diagnostic-cpu-reference")]
+        #[cfg(any(
+            feature = "diagnostic-cpu-reference",
+            feature = "experimental-panel-transfer"
+        ))]
         copy: false,
         requests,
         completions,
@@ -204,7 +213,10 @@ fn a_late_cpu_completion_is_refused_and_left_with_the_quarantined_worker() {
         dma: false,
         cpu: true,
         regions: false,
-        #[cfg(feature = "diagnostic-cpu-reference")]
+        #[cfg(any(
+            feature = "diagnostic-cpu-reference",
+            feature = "experimental-panel-transfer"
+        ))]
         copy: false,
         requests,
         completions,
@@ -237,7 +249,10 @@ fn cpu_and_gpu_workers_refuse_each_others_submissions() {
         dma: false,
         cpu: true,
         regions: false,
-        #[cfg(feature = "diagnostic-cpu-reference")]
+        #[cfg(any(
+            feature = "diagnostic-cpu-reference",
+            feature = "experimental-panel-transfer"
+        ))]
         copy: false,
         requests,
         completions,
@@ -460,7 +475,10 @@ fn a_late_queued_cpu_fill_is_refused_and_faults_only_when_quarantine_ends() {
         dma: false,
         cpu: true,
         regions: false,
-        #[cfg(feature = "diagnostic-cpu-reference")]
+        #[cfg(any(
+            feature = "diagnostic-cpu-reference",
+            feature = "experimental-panel-transfer"
+        ))]
         copy: false,
         requests,
         completions,
@@ -505,7 +523,10 @@ fn refused_cpu_submissions_return_the_real_loan_unspent() {
         dma: false,
         cpu: true,
         regions: false,
-        #[cfg(feature = "diagnostic-cpu-reference")]
+        #[cfg(any(
+            feature = "diagnostic-cpu-reference",
+            feature = "experimental-panel-transfer"
+        ))]
         copy: false,
         requests,
         completions,

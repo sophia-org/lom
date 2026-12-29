@@ -2,7 +2,8 @@
 use crate::{model::Model, ui::ContentTargetLayout, update::Msg};
 
 #[derive(Default)]
-pub(super) struct TargetGenerations {
+/// Stable button identities for a single allocation and scale.
+pub struct TargetGenerations {
     next: u64,
     previous: Vec<(ContentTargetLayout, String)>,
 }
@@ -10,7 +11,7 @@ pub(super) struct TargetGenerations {
 impl TargetGenerations {
     /// The panel owns one allocation/scale incarnation. Keep only the latest
     /// prepared complete target set; removal/reappearance cannot recycle IDs.
-    pub(super) fn prepare(
+    pub fn prepare(
         &mut self,
         model: &Model,
         targets: &mut [ContentTargetLayout],

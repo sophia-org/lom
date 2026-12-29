@@ -34,6 +34,34 @@ pub struct GpuGrant {
     pub pci_device_id: Option<u32>,
 }
 
+pub(super) fn check_node(
+    render_node: &std::path::Path,
+    device_major: u32,
+    device_minor: u32,
+) -> Result<(), String> {
+    let render_name = render_node
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or("GPU grant render-node path has no UTF-8 basename")?;
+    if render_node.parent() != Some(std::path::Path::new("/dev/dri"))
+        || render_name != format!("renderD{device_minor}")
+    {
+        return Err("GPU grant render-node path disagrees with its kernel minor".into());
+    }
+    let metadata = std::fs::metadata(render_node)
+        .map_err(|error| format!("GPU render-node metadata: {error}"))?;
+    if !metadata.file_type().is_char_device()
+        || rustix::fs::major(metadata.rdev()) != device_major
+        || rustix::fs::minor(metadata.rdev()) != device_minor
+    {
+        return Err("GPU grant does not name the exposed character device".into());
+    }
+    if visible_dri_entries(std::path::Path::new("/dev/dri"))?.as_slice() != [render_name] {
+        return Err("GPU grant domain exposes more than its selected private device".into());
+    }
+    Ok(())
+}
+
 impl GpuGrant {
     /// Read and validate Sophia's process-scoped direct-GPU grant.
     pub fn from_environment(connection_epoch: u64) -> Result<Self, String> {
@@ -58,26 +86,7 @@ impl GpuGrant {
             .map_err(|_| "GPU device major exceeds u32")?;
         let device_minor = u32::try_from(number(&lookup, GPU_DEVICE_MINOR_ENV)?)
             .map_err(|_| "GPU device minor exceeds u32")?;
-        let render_name = render_node
-            .file_name()
-            .and_then(|name| name.to_str())
-            .ok_or("GPU grant render-node path has no UTF-8 basename")?;
-        if render_node.parent() != Some(std::path::Path::new("/dev/dri"))
-            || render_name != format!("renderD{device_minor}")
-        {
-            return Err("GPU grant render-node path disagrees with its kernel minor".into());
-        }
-        let metadata = std::fs::metadata(&render_node)
-            .map_err(|error| format!("GPU render-node metadata: {error}"))?;
-        if !metadata.file_type().is_char_device()
-            || rustix::fs::major(metadata.rdev()) != device_major
-            || rustix::fs::minor(metadata.rdev()) != device_minor
-        {
-            return Err("GPU grant does not name the exposed character device".into());
-        }
-        if visible_dri_entries(std::path::Path::new("/dev/dri"))?.as_slice() != [render_name] {
-            return Err("GPU grant domain exposes more than its selected private device".into());
-        }
+        check_node(&render_node, device_major, device_minor)?;
         let pci = pci_diagnostics(&lookup)?;
         Ok(Self {
             epoch,

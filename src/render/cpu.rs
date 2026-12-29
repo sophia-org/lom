@@ -88,7 +88,10 @@ fn render_opaque_into(
 
 /// Diagnostic copy reference: the same renderer into a new owned image, then
 /// the existing readback conversion for the slice upload.
-#[cfg(feature = "diagnostic-cpu-reference")]
+#[cfg(any(
+    feature = "diagnostic-cpu-reference",
+    feature = "experimental-panel-transfer"
+))]
 pub(crate) fn render_copy(
     renderer: &mut VelloCpuRenderer,
     scene: &mut PreviewScene,

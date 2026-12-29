@@ -7,6 +7,8 @@ Lom brings ironbar-inspired panels, modules and popouts to a Rust UI built from
 Xilem, Masonry, Parley and Vello GPU. Its application model follows explicit
 TEA messages, reducers and effects. Configuration **and themes use KDL**.
 
+See [the protected GPU bar](docs/gpu-panel-sheet.md) for the paired desktop build, its 9P control path and ordinary recovery.
+
 ## Minimal, the first port
 
 The first components preserve ironbar Minimal's compact panel, palette,

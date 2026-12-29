@@ -1,6 +1,28 @@
 //! Command-line diagnostics, explicitly separated from native shell startup.
 
 mod authentication;
+#[cfg(all(target_os = "linux", feature = "experimental-panel-sheet"))]
+pub use {
+    crate::panel_stream::sheet_stream,
+    authentication::descriptor,
+    serve::{allowance, settings},
+};
+/// Dedicated executable startup only. Adopt the inherited generation channel
+/// before signal pipes, configuration files or sockets can reuse its number.
+#[cfg(all(target_os = "linux", feature = "experimental-panel-sheet"))]
+pub fn with_sheet_startup(
+    run: impl FnOnce(std::os::unix::net::UnixStream, std::os::fd::BorrowedFd<'_>) -> Result<(), String>,
+) -> Result<(), String> {
+    use std::os::fd::AsFd;
+    let value =
+        std::env::var_os("SOPHIA_LAUNCH_AUTH_FD").ok_or("missing protected launch channel")?;
+    let relay = authentication::adopt(descriptor(&value)?)?;
+    let stop = shutdown::Shutdown::install()?;
+    stop.check()?;
+    let result = run(relay, stop.wake.as_fd());
+    if stop.requested() { Ok(()) } else { result }
+}
+
 mod content_proof;
 #[cfg(feature = "diagnostic-cpu-reference")]
 mod cpu_reference;
@@ -207,4 +229,16 @@ fn read(path: &Path) -> Result<String, String> {
         return Err(format!("{}: document exceeds 256 KiB", path.display()));
     }
     String::from_utf8(bytes).map_err(|_| format!("{}: expected UTF-8", path.display()))
+}
+
+/// Private, explicit entry for the disposable two-output rehearsal.
+#[cfg(feature = "experimental-panel-transfer")]
+pub fn run_panel_trial(args: Vec<std::ffi::OsString>) -> Result<(), String> {
+    let result = if args.len() == 1 && args[0] == "--serve" {
+        serve::run(serve::Entry::PanelTrial, None, Some(Renderer::Cpu))
+    } else {
+        Err("lom-panel-trial accepts exactly --serve".into())
+    };
+    result
+        .inspect_err(|error| crate::panel_evidence::record(format_args!("event=end error={error}")))
 }

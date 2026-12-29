@@ -588,7 +588,7 @@ fn seqpacket_listener(path: &std::path::Path) -> std::os::fd::OwnedFd {
         assert!(bytes.len() < addr.sun_path.len());
         std::ptr::copy_nonoverlapping(
             bytes.as_ptr(),
-            addr.sun_path.as_mut_ptr() as *mut u8,
+            addr.sun_path.as_mut_ptr().cast::<u8>(),
             bytes.len(),
         );
         let len = (std::mem::offset_of!(libc::sockaddr_un, sun_path) + bytes.len()) as u32;

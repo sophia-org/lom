@@ -18,19 +18,20 @@ use std::time::{Duration, Instant};
 use wgpu::hal::api::Vulkan;
 
 /// One budget covers the draw and the release, like the readback deadline.
-const EXPORT_TIMEOUT: Duration = Duration::from_secs(2);
-const HANDLE: vk::ExternalMemoryHandleTypeFlags = vk::ExternalMemoryHandleTypeFlags::DMA_BUF_EXT;
+pub(super) const EXPORT_TIMEOUT: Duration = Duration::from_secs(2);
+pub(super) const HANDLE: vk::ExternalMemoryHandleTypeFlags =
+    vk::ExternalMemoryHandleTypeFlags::DMA_BUF_EXT;
 /// DRM XR24 is little-endian B, G, R, X: Vulkan's B8G8R8A8 with X ignored.
-const FORMAT: vk::Format = vk::Format::B8G8R8A8_UNORM;
+pub(super) const FORMAT: vk::Format = vk::Format::B8G8R8A8_UNORM;
 /// DRM_FORMAT_MOD_LINEAR. RADV exports DMA-BUF images only with
 /// DRM-modifier tiling, so LINEAR is requested as this explicit modifier.
-const LINEAR: u64 = 0;
+pub(super) const LINEAR: u64 = 0;
 /// Device extensions wgpu 28 does not enable itself; `open_device` adds them.
 const ADDED: [&std::ffi::CStr; 2] = [
     ash::ext::queue_family_foreign::NAME,
     ash::ext::image_drm_format_modifier::NAME,
 ];
-const EXTENSIONS: [&std::ffi::CStr; 4] = [
+pub(super) const EXTENSIONS: [&std::ffi::CStr; 4] = [
     ash::ext::queue_family_foreign::NAME,
     ash::ext::image_drm_format_modifier::NAME,
     ash::khr::external_memory_fd::NAME,
@@ -184,7 +185,7 @@ pub(super) fn open_device(
         .map_err(|error| format!("GPU device request: {error}"))
 }
 
-fn remaining(deadline: Instant) -> Duration {
+pub(super) fn remaining(deadline: Instant) -> Duration {
     deadline.saturating_duration_since(Instant::now())
 }
 
@@ -584,7 +585,7 @@ impl super::GpuPreview {
 }
 
 /// The one color subresource of an export image.
-const COLOR: vk::ImageSubresourceRange = vk::ImageSubresourceRange {
+pub(super) const COLOR: vk::ImageSubresourceRange = vk::ImageSubresourceRange {
     aspect_mask: vk::ImageAspectFlags::COLOR,
     base_mip_level: 0,
     level_count: 1,

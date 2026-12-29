@@ -1,5 +1,9 @@
 use super::*;
 
+mod interaction;
+#[cfg(feature = "experimental-panel-transfer")]
+mod transfer;
+
 #[cfg(feature = "experimental-frame-transactions")]
 mod frames;
 #[cfg(feature = "experimental-frame-transactions")]
@@ -52,6 +56,19 @@ pub(super) struct PendingPresentation {
 }
 
 impl PendingPresentation {
+    pub(super) fn response_deadline(&self, _connection: &ShellConnection) -> Option<Instant> {
+        // A waiting display reader has no producer deadline. Session
+        // owns the byte timeout once the request has been issued.
+        #[cfg(feature = "experimental-panel-transfer")]
+        if _connection.is_panel_transfer()
+            && self.phase == PresentationPhase::ImageOffered
+            && !self.accepted
+        {
+            return None;
+        }
+        Some(self.deadline)
+    }
+
     fn discard_uploads(&mut self, panel: &Panel) {
         self.update.old = self
             .update
@@ -206,96 +223,6 @@ impl<R: ContentRenderer> ShellService<R> {
         Ok(())
     }
 
-    pub(super) fn refresh_interaction(&mut self, index: usize) -> Result<(), String> {
-        let panel = &self.panels[index];
-        if panel.calendar.opening()
-            || panel.dirty
-            || panel.retry_at.is_some()
-            || !panel.interaction_dirty
-            || self.rendering_panel == Some(index)
-            || self
-                .presentations
-                .iter()
-                .any(|pending| pending.panel == index)
-            || self.presentations.len() >= self.limits.max_pending_candidates_total as usize
-        {
-            return Ok(());
-        }
-        let Some(presented) = panel.presented.as_ref() else {
-            return Ok(());
-        };
-        if panel.model.popout.is_some() {
-            self.panels[index].dirty = true;
-            return Ok(());
-        }
-        let Some(targets) =
-            crate::ui::retarget_unchanged_panel(&presented.model, &panel.model, &presented.targets)
-        else {
-            self.panels[index].dirty = true;
-            return Ok(());
-        };
-        if targets == presented.targets {
-            self.panels[index].interaction_dirty = false;
-            return Ok(());
-        }
-        let slot_index = panel
-            .current
-            .placements()
-            .next()
-            .ok_or("presented panel lost its resources")?
-            .slot;
-        let slot = panel.resources[slot_index];
-        if panel
-            .current
-            .placements()
-            .any(|p| panel.resources[p.slot].state != ResourceState::Resident)
-        {
-            return Err("interaction refresh lost resident pixels".into());
-        }
-        self.presentations.push(PendingPresentation {
-            #[cfg(feature = "experimental-frame-transactions")]
-            frame: None,
-            panel: index,
-            slot_index,
-            resource: ContentResourceId {
-                id: slot.id,
-                generation: slot.generation,
-            },
-            update: UpdatePlan {
-                next: panel.current,
-                jobs: VecDeque::new(),
-                old: VecDeque::new(),
-                tiled: panel.current.placements().count() == 3,
-                inspect_opacity: false,
-            },
-            discard: false,
-            uploads: 0,
-            upload_bytes: 0,
-            candidate: 0,
-            demand_id: 0,
-            demand_sent_at: None,
-            offer: None,
-            accepted: false,
-            permit: None,
-            content: None,
-            fill: None,
-            raster_reused: true,
-            targets_prepared: false,
-            targets,
-            raster: presented.raster,
-            phase: PresentationPhase::ResourceAccepted,
-            deadline: Instant::now() + RESPONSE_TIMEOUT,
-            presentation_epoch: 0,
-            indicator_revision: panel.model.workspaces.generation,
-            model: panel.model.clone(),
-            #[cfg(feature = "diagnostic-cpu-reference")]
-            timing: Default::default(),
-        });
-        self.panels[index].interaction_dirty = false;
-        self.progressed = true;
-        Ok(())
-    }
-
     pub(super) fn advance_presentation(
         &mut self,
         mut pending: PendingPresentation,
@@ -332,7 +259,10 @@ impl<R: ContentRenderer> ShellService<R> {
     }
 
     fn advance_phase(&mut self, pending: &mut PendingPresentation) -> Result<bool, String> {
-        if Instant::now() >= pending.deadline {
+        if pending
+            .response_deadline(&self.connection)
+            .is_some_and(|at| Instant::now() >= at)
+        {
             return Err(format!("content {:?} response timed out", pending.phase));
         }
         #[cfg(feature = "experimental-frame-transactions")]
@@ -363,6 +293,10 @@ impl<R: ContentRenderer> ShellService<R> {
         &mut self,
         pending: &mut PendingPresentation,
     ) -> Result<bool, String> {
+        #[cfg(feature = "experimental-panel-transfer")]
+        if self.connection.is_panel_transfer() {
+            return self.start_panel_transfer(pending);
+        }
         // Neither transport may send a source before ChannelReady.
         let Some(adapter) = self.connection.image_adapter() else {
             return Err("image channel was not enabled".into());
@@ -558,6 +492,10 @@ impl<R: ContentRenderer> ShellService<R> {
             return Ok(true);
         }
         let offer = pending.offer.ok_or("image offer was not recorded")?;
+        #[cfg(feature = "experimental-panel-transfer")]
+        if self.connection.is_panel_transfer() {
+            return self.complete_panel_transfer(pending, offer);
+        }
         if self.renderer.uses_dma_buf() {
             use sophia_image_producer::OfferState;
             let info = self
@@ -614,6 +552,10 @@ impl<R: ContentRenderer> ShellService<R> {
             self.panels[pending.panel].resources[pending.slot_index].state =
                 ResourceState::Accepted;
         }
+        self.after_source_release(pending)
+    }
+
+    fn after_source_release(&mut self, pending: &mut PendingPresentation) -> Result<bool, String> {
         // Dropping a DMA frame is permitted only after CaptureComplete above.
         pending.content = None;
         pending.fill = None;

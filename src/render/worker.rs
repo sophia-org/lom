@@ -118,7 +118,10 @@ fn quarantined(cpu: bool) -> String {
 enum Backend {
     Gpu(GpuPreview, bool),
     Cpu(VelloCpuRenderer, bool),
-    #[cfg(feature = "diagnostic-cpu-reference")]
+    #[cfg(any(
+        feature = "diagnostic-cpu-reference",
+        feature = "experimental-panel-transfer"
+    ))]
     CpuCopy(VelloCpuRenderer),
 }
 
@@ -159,7 +162,10 @@ fn render(
                 opaque,
             }
         }
-        #[cfg(feature = "diagnostic-cpu-reference")]
+        #[cfg(any(
+            feature = "diagnostic-cpu-reference",
+            feature = "experimental-panel-transfer"
+        ))]
         (Backend::CpuCopy(renderer), None) => {
             RenderImage::Cpu(super::cpu::render_copy(renderer, &mut scene)?)
         }
@@ -176,7 +182,10 @@ pub struct RendererWorker {
     cpu: bool,
     regions: bool,
     /// Diagnostic copy reference: a CPU worker that takes slice jobs only.
-    #[cfg(feature = "diagnostic-cpu-reference")]
+    #[cfg(any(
+        feature = "diagnostic-cpu-reference",
+        feature = "experimental-panel-transfer"
+    ))]
     copy: bool,
     requests: SyncSender<RenderJob>,
     completions: Receiver<Result<RenderedContent, String>>,
@@ -234,7 +243,10 @@ impl RendererWorker {
 
     /// Diagnostic Vello CPU copy reference: the same renderer into an owned
     /// image for the existing slice upload. It never fills ring loans.
-    #[cfg(feature = "diagnostic-cpu-reference")]
+    #[cfg(any(
+        feature = "diagnostic-cpu-reference",
+        feature = "experimental-panel-transfer"
+    ))]
     pub(crate) fn start_cpu_copy_reference_until_stopped(
         stop: &AtomicBool,
         fd: BorrowedFd<'_>,
@@ -344,7 +356,10 @@ impl RendererWorker {
                 dma,
                 cpu,
                 regions: false,
-                #[cfg(feature = "diagnostic-cpu-reference")]
+                #[cfg(any(
+                    feature = "diagnostic-cpu-reference",
+                    feature = "experimental-panel-transfer"
+                ))]
                 copy: false,
                 requests,
                 completions,
@@ -439,7 +454,10 @@ impl ContentRenderer for RendererWorker {
     }
 
     fn uses_ring_fill(&self) -> bool {
-        #[cfg(feature = "diagnostic-cpu-reference")]
+        #[cfg(any(
+            feature = "diagnostic-cpu-reference",
+            feature = "experimental-panel-transfer"
+        ))]
         if self.copy {
             return false;
         }
@@ -458,7 +476,10 @@ impl ContentRenderer for RendererWorker {
         if !self.cpu {
             return Err(("GPU worker does not fill ring slots".into(), fill));
         }
-        #[cfg(feature = "diagnostic-cpu-reference")]
+        #[cfg(any(
+            feature = "diagnostic-cpu-reference",
+            feature = "experimental-panel-transfer"
+        ))]
         if self.copy {
             return Err(("CPU copy reference does not fill ring slots".into(), fill));
         }
@@ -529,3 +550,6 @@ impl ContentRenderer for RendererWorker {
 #[cfg(test)]
 #[path = "../../tests/support/render_worker.rs"]
 mod tests;
+
+#[cfg(all(target_os = "linux", feature = "experimental-panel-sheet"))]
+pub mod panel;

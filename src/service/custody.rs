@@ -9,35 +9,48 @@ use sophia_shell_client::{Admission, Custody, ShellClientError, Ticket};
 const MAX_TICKET_SPAN: u64 = 128;
 
 #[derive(Default)]
-pub(super) struct CustodyWatch {
-    pending: VecDeque<Ticket>,
+/// Watch queued SDK operations for terminal custody failures.
+pub struct CustodyWatch {
+    pending: VecDeque<(Ticket, Instant)>,
     last: u64,
 }
 
 impl CustodyWatch {
-    pub(super) fn reserve(&self, maximum: usize) -> Result<(), ShellClientError> {
+    /// Check ticket capacity before enqueueing.
+    pub fn reserve(&self, maximum: usize) -> Result<(), ShellClientError> {
         if self
             .pending
             .front()
-            .is_some_and(|first| self.last - first.0 + 1 + maximum as u64 > MAX_TICKET_SPAN)
+            .is_some_and(|(first, _)| self.last - first.0 + 1 + maximum as u64 > MAX_TICKET_SPAN)
         {
             return Err(ShellClientError::QueueSaturated);
         }
         Ok(())
     }
 
-    pub(super) fn record(&mut self, admission: Admission) {
+    /// Track all tickets returned by one enqueue.
+    pub fn record(&mut self, admission: Admission) {
+        let until = Instant::now() + RESPONSE_TIMEOUT;
         for ticket in admission.tickets() {
             self.last = ticket.0;
-            self.pending.push_back(ticket);
+            self.pending.push_back((ticket, until));
         }
     }
 
-    pub(super) fn observe(&mut self, connection: &ShellConnection) -> Result<(), String> {
+    #[cfg(all(target_os = "linux", feature = "experimental-panel-sheet"))]
+    /// Oldest unfinished SDK admission. New traffic cannot renew its budget.
+    pub fn deadline(&self) -> Option<Instant> {
+        self.pending.front().map(|(_, until)| *until)
+    }
+
+    /// Reject refused, dropped or ambiguous operations.
+    pub fn observe(&mut self, connection: &ShellConnection) -> Result<(), String> {
         for _ in 0..self.pending.len() {
-            let ticket = self.pending.pop_front().expect("bounded ticket count");
+            let (ticket, until) = self.pending.pop_front().expect("bounded ticket count");
             match connection.custody(ticket) {
-                Some(Custody::Queued | Custody::InFlight) => self.pending.push_back(ticket),
+                Some(Custody::Queued | Custody::InFlight) => {
+                    self.pending.push_back((ticket, until))
+                }
                 Some(Custody::Submitted | Custody::Stored) => {}
                 Some(Custody::Written) => {
                     return Err("file submission reported socket-only custody".into());

@@ -1,0 +1,17 @@
+[package]
+name = "lom-panel-transfer-trial"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.96.1"
+publish = false
+
+[dependencies]
+sophia-9p-client = {git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "71b3e74ed070688f403ab1790c5543643026d93c"}
+sophia-shell-protocol = {git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "71b3e74ed070688f403ab1790c5543643026d93c"}
+rustix = {version="1.1", features=["event"]}
+sophia-pixel-transfer = {git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "71b3e74ed070688f403ab1790c5543643026d93c"}
+
+[workspace]
+
+[features]
+experimental-panel-transfer = []

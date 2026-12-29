@@ -8,6 +8,14 @@ impl<R: ContentRenderer> ShellService<R> {
             .poll_io()
             .map_err(|error| format!("shell I/O: {error}"))?;
         self.custody.observe(&self.connection)?;
+        #[cfg(feature = "experimental-panel-transfer")]
+        if self.connection.panel_writable().is_some() {
+            // A broken byte channel terminates this entry. Only Session
+            // knows the recorded cause and may launch the usual panel.
+            self.connection
+                .pump_panel()
+                .map_err(|e| format!("panel transfer: {e}"))?;
+        }
         for _ in 0..MAX_OBSERVATIONS_PER_TURN {
             let Some((_, snapshot)) = self
                 .connection
@@ -23,14 +31,10 @@ impl<R: ContentRenderer> ShellService<R> {
             if !self.live_model_inputs() {
                 continue;
             }
-            let workspaces = workspace_snapshot(&snapshot);
             for panel in &mut self.panels {
-                let mut next = panel.model.clone();
-                next.workspaces = workspaces.clone();
-                next.epoch = workspaces.epoch;
-                panel.dirty |= !crate::modules::same_panel_pixels(&panel.model, &next);
-                panel.interaction_dirty |= panel.model.workspaces != next.workspaces;
-                panel.model = next;
+                let (pixels, interaction) = panel::indicators(&mut panel.model, &snapshot);
+                panel.dirty |= pixels;
+                panel.interaction_dirty |= interaction;
             }
         }
         for _ in 0..MAX_OBSERVATIONS_PER_TURN {

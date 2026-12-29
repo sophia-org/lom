@@ -6,6 +6,10 @@ mod calendar;
 mod custody;
 mod image;
 mod observations;
+#[cfg(all(target_os = "linux", feature = "experimental-panel-sheet"))]
+pub mod panel;
+#[cfg(not(all(target_os = "linux", feature = "experimental-panel-sheet")))]
+mod panel;
 mod presentation;
 mod regions;
 mod ring_fill;
@@ -327,12 +331,17 @@ impl<R: ContentRenderer> ShellService<R> {
         limits
             .validate()
             .map_err(|error| format!("invalid content limits: {error:?}"))?;
-        // Match source custody to the renderer selected for this connection.
-        {
+        // The private CPU arm has exactly one channel. It never starts
+        // the owned-ring adapter or makes a legacy offer.
+        #[cfg(feature = "experimental-panel-transfer")]
+        let trial = connection.is_panel_transfer();
+        #[cfg(not(feature = "experimental-panel-transfer"))]
+        let trial = false;
+        if !trial {
             let origin = Instant::now();
             let origin_ms = monotonic_ms()?;
             let image = ShellImageConfig {
-                endpoint_dir,
+                endpoint_dir: endpoint_dir.clone(),
                 bounds: ProducerRoleBounds {
                     max_resource_bytes: limits.max_resource_bytes,
                     max_width: limits.max_width_px,
@@ -412,7 +421,39 @@ impl<R: ContentRenderer> ShellService<R> {
             #[cfg(feature = "diagnostic-cpu-reference")]
             sequence: None,
         };
+        // Queue the socket before the first allocation request. The owner
+        // accepts it without waiting when it grants the last panel.
+        #[cfg(feature = "experimental-panel-transfer")]
+        let bytes = if trial {
+            Some(
+                crate::panel_stream::connect(&endpoint_dir.join("t533.sock"))
+                    .map_err(|e| format!("private panel channel: {e}"))?,
+            )
+        } else {
+            None
+        };
         service.allocate_panels(allowance)?;
+        #[cfg(feature = "experimental-panel-transfer")]
+        if let Some(stream) = bytes {
+            if !matches!(service.panels.len(), 1 | 2)
+                || service.panels.len() != service.facts.outputs.len()
+                || service.renderer.uses_dma_buf()
+                || service.renderer.uses_ring_fill()
+                || service.renderer.supports_regions()
+                || !matches!(service.config.position, Position::Top)
+            {
+                return Err("trial needs one or two top panels and whole CPU rasters".into());
+            }
+            service
+                .connection
+                .begin_panel_transfer(&service.limits, &service.facts, stream)
+                .map_err(|e| format!("panel discovery: {e}"))?;
+            crate::panel_evidence::record(format_args!(
+                "event=start revision=16 source=vello_cpu transport=session_owned epoch={} outputs={}",
+                service.connection.connection_epoch(),
+                service.panels.len()
+            ));
+        }
         if service.connection.welcome().selected_revision == 13 {
             service
                 .connection
@@ -459,27 +500,12 @@ impl<R: ContentRenderer> ShellService<R> {
         for (index, output) in outputs.into_iter().enumerate() {
             self.check_stop()?;
             let request_id = u64::try_from(index + 1).map_err(|_| "too many outputs")?;
-            let (desired_width, desired_height) = match self.config.position {
-                Position::Top | Position::Bottom => (output.local_width, self.config.height),
-                Position::Left | Position::Right => (self.config.height, output.local_height),
-            };
-            self.send(ShellContentRecord::AllocationRequest(
-                ContentAllocationRequest {
-                    grant: self.limits.grant,
-                    output: output.output,
-                    allocation_request_id: request_id,
-                    operation: CREATE_ALLOCATION,
-                    role: PANEL_ROLE,
-                    edge: edge(self.config.position),
-                    prior: ContentAllocationId::default(),
-                    parent: ContentAllocationId::default(),
-                    parent_presentation_epoch: 0,
-                    anchor_parent_rect: ContentPixelRect::default(),
-                    desired_width,
-                    desired_height,
-                    margins: margins(self.config.margins)?,
-                },
-            ))?;
+            self.send(panel::request(
+                &self.config,
+                self.limits.grant,
+                &output,
+                request_id,
+            )?)?;
             let allocation = loop {
                 let record = self.wait_record()?;
                 if let ShellContentRecord::AllocationResult(result) = record
@@ -488,34 +514,13 @@ impl<R: ContentRenderer> ShellService<R> {
                     break result;
                 }
             };
-            if allocation.status != 1 || allocation.reason != ContentReason::None as u16 {
-                return Err(format!(
-                    "panel allocation {request_id} was refused: {}",
-                    allocation.reason
-                ));
-            }
-            let panel_extent = match self.config.position {
-                Position::Top | Position::Bottom => allocation.pixel.height,
-                Position::Left | Position::Right => allocation.pixel.width,
-            };
-            if panel_extent > allowance {
-                return Err("acknowledged panel exceeds the admitted physical allowance".into());
-            }
-            if allocation.allowed_reservation_extent < panel_extent {
-                return Err(
-                    "Engine acknowledged less reservation than the rendered panel thickness".into(),
-                );
-            }
-            let mut model = Model::new(
-                self.config.clone(),
-                self.theme.clone(),
+            panel::check(&self.config, &allocation, request_id, allowance)?;
+            let model = panel::model(
+                &self.config,
+                &self.theme,
                 output.output.id,
-                observed_time(),
+                self.latest_indicators.as_ref(),
             );
-            if let Some(snapshot) = &self.latest_indicators {
-                model.workspaces = workspace_snapshot(snapshot);
-                model.epoch = snapshot.connection_epoch;
-            }
             self.panels.push(Panel {
                 #[cfg(feature = "experimental-frame-transactions")]
                 frame: Default::default(),
@@ -556,103 +561,54 @@ impl<R: ContentRenderer> ShellService<R> {
         true
     }
 
+    fn can_open_calendar(&self) -> bool {
+        #[cfg(feature = "experimental-panel-transfer")]
+        if self.connection.is_panel_transfer() {
+            return false;
+        }
+        true
+    }
+
     fn handle_content_action(
         &mut self,
         action: ContentAction,
         eligible: bool,
     ) -> Result<(), String> {
-        let mut message = None;
         let fresh = action.reason == ContentReason::None as u16
             && action.event_id > self.activation_high_water
             && action.grant == self.limits.grant;
-        let calendar = fresh && self.calendar_action(&action, eligible)?;
-        if fresh && eligible && action.kind == 1 && !calendar {
-            message = self.panels.iter().find_map(|panel| {
+        let calendar =
+            fresh && self.can_open_calendar() && self.calendar_action(&action, eligible)?;
+        let activation = if fresh && eligible && !calendar {
+            self.panels.iter().find_map(|panel| {
                 let presented = panel.presented.as_ref()?;
-                if panel.output.output != action.output
-                    || panel.allocation.allocation != action.allocation
-                    || presented.candidate_generation != action.candidate_generation
-                    || presented.presentation_epoch != action.presentation_epoch
-                    || action.interaction_generation != 1
-                {
-                    return None;
-                }
-                presented
-                    .targets
-                    .iter()
-                    .find(|target| {
-                        target.indicator == action.target_id
-                            && target.target_generation == action.target_generation
-                            && target.action == action.action_id
-                    })
-                    .map(|target| target.message.clone())
-            });
-        }
-        let publication = if let Some(message) = message {
-            let panel = self
-                .panels
-                .iter_mut()
-                .find(|panel| panel.output.output == action.output)
-                .ok_or("content action output disappeared")?;
-            let mut observed = panel
-                .presented
-                .as_ref()
-                .ok_or("presented action lost its model")?
-                .model
-                .clone();
-            crate::update::update(&mut observed, message)
-                .into_iter()
-                .find_map(|effect| match effect {
-                    crate::update::Effect::ActivateWorkspace {
-                        epoch,
-                        generation,
-                        indicator,
-                        action: id,
-                    } if epoch == self.connection.connection_epoch()
-                        && indicator == action.target_id
-                        && id == action.action_id =>
-                    {
-                        Some(generation)
-                    }
-                    _ => None,
-                })
+                panel::activation(
+                    &action,
+                    &panel.allocation,
+                    &presented.model,
+                    &presented.targets,
+                    presented.candidate_generation,
+                    presented.presentation_epoch,
+                )
+            })
         } else {
             None
         };
-        let accepted = calendar || publication.is_some();
-        let ack = ContentActionAck {
-            grant: action.grant,
-            output: action.output,
-            candidate_generation: action.candidate_generation,
-            presentation_epoch: action.presentation_epoch,
-            interaction_generation: action.interaction_generation,
-            allocation: action.allocation,
-            target_id: action.target_id,
-            target_generation: action.target_generation,
-            action_id: action.action_id,
-            event_id: action.event_id,
-            disposition: if accepted { 1 } else { 2 },
-        };
+        let ack = panel::ack(&action, calendar || activation.is_some());
         if action.grant == self.limits.grant && action.event_id > self.activation_high_water {
             self.activation_high_water = action.event_id;
         }
         let ack_transaction = self.transaction()?;
         let activation_transaction = self.transaction()?;
-        let activation = ShellIndicatorActivation {
-            connection_epoch: self.connection.connection_epoch(),
-            snapshot_generation: publication.unwrap_or(0),
-            output: sophia_shell_protocol::OutputId::from_raw(action.output.id),
-            indicator: action.target_id,
-            action: action.action_id,
-            event_id: action.event_id,
-        };
         self.enqueue_action_response(
             ack_transaction,
             &ack,
-            publication.map(|_| (activation_transaction, &activation)),
+            activation
+                .as_ref()
+                .map(|value| (activation_transaction, value)),
         )
         .map_err(|error| format!("action response admission: {error}"))?;
-        if publication.is_some() {
+        if activation.is_some() {
             self.pending_activation_events.insert(action.event_id);
         } else if eligible {
             self.lifecycle.finish_action(action.event_id);

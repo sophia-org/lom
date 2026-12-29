@@ -22,6 +22,8 @@ use std::{path::Path, time::Duration};
 pub(super) enum Entry {
     /// `lom --serve`: GPU or the production CPU direct fill.
     Ordinary,
+    #[cfg(feature = "experimental-panel-transfer")]
+    PanelTrial,
     /// Explicit default-off SFT; CPU owned-ring only, same scene and service.
     #[cfg(feature = "experimental-frame-transactions")]
     FrameTransactions,
@@ -80,6 +82,11 @@ impl Entry {
 
     fn admit(self, renderer: Renderer) -> Result<(), String> {
         let (allowed, refusal): (&[Renderer], &str) = match self {
+            #[cfg(feature = "experimental-panel-transfer")]
+            Entry::PanelTrial => (
+                &[Renderer::Cpu],
+                "the private transfer requires the full Vello CPU renderer",
+            ),
             Entry::Ordinary => (
                 &[Renderer::Gpu, Renderer::Cpu],
                 "the cpu-copy-reference renderer requires lom-cpu-reference",
@@ -168,6 +175,13 @@ fn start_renderer(
         return super::cpu_reference::start(renderer, stop, wake);
     }
     entry.admit(renderer)?;
+    #[cfg(feature = "experimental-panel-transfer")]
+    if entry == Entry::PanelTrial {
+        if dma || renderer != Renderer::Cpu {
+            return Err("incompatible private panel renderer".into());
+        }
+        return RendererWorker::start_cpu_copy_reference_until_stopped(stop, wake);
+    }
     if renderer == Renderer::Cpu {
         let worker = RendererWorker::start_cpu_until_stopped(stop, wake, false)?;
         println!("lom_renderer schema=1 renderer=vello-cpu source=owned-ring-fill gpu=not-used");
@@ -229,13 +243,8 @@ fn run_with_renderer<R: ContentRenderer>(
     }
 }
 
-fn serve<R: ContentRenderer>(
-    stop: &super::shutdown::Shutdown,
-    entry: Entry,
-    dma: Option<bool>,
-    renderer: Option<Renderer>,
-    start: impl FnOnce(u64, bool, Renderer, &super::shutdown::Shutdown) -> Result<R, String>,
-) -> Result<(), String> {
+/// Read and validate the supervisor's role path and configuration.
+pub fn settings() -> Result<(std::ffi::OsString, PanelConfig, crate::config::Theme), String> {
     if std::env::var_os("SOPHIA_SHELL_SOCKET").is_some() {
         return Err("SOPHIA_SHELL_SOCKET is unsupported; use SOPHIA_SHELL_9P_SOCKET".into());
     }
@@ -248,6 +257,29 @@ fn serve<R: ContentRenderer>(
     let (config, theme) = parse_shell_config(&source)
         .map_err(|error| format!("{}:{error}", Path::new(&config_path).display()))?;
     validate_theme(&config, &theme)?;
+    Ok((socket, config, theme))
+}
+
+/// Read the supervisor's positive physical panel allowance.
+pub fn allowance() -> Result<u32, String> {
+    let allowance = std::env::var("SOPHIA_SHELL_BAR_THICKNESS")
+        .map_err(|_| "SOPHIA_SHELL_BAR_THICKNESS is required for --serve")?
+        .parse::<u32>()
+        .map_err(|_| "SOPHIA_SHELL_BAR_THICKNESS must be an integer")?;
+    if allowance == 0 {
+        return Err("admitted shell allowance must be positive".into());
+    }
+    Ok(allowance)
+}
+
+fn serve<R: ContentRenderer>(
+    stop: &super::shutdown::Shutdown,
+    entry: Entry,
+    dma: Option<bool>,
+    renderer: Option<Renderer>,
+    start: impl FnOnce(u64, bool, Renderer, &super::shutdown::Shutdown) -> Result<R, String>,
+) -> Result<(), String> {
+    let (socket, config, theme) = settings()?;
     let (dma, renderer) = resolve(entry, dma, renderer, &config)?;
     #[cfg(feature = "diagnostic-cpu-reference")]
     if entry.region_sequence().is_some() || entry.region_cadence().is_some() {
@@ -269,13 +301,7 @@ fn serve<R: ContentRenderer>(
         }
         .into());
     }
-    let allowance = std::env::var("SOPHIA_SHELL_BAR_THICKNESS")
-        .map_err(|_| "SOPHIA_SHELL_BAR_THICKNESS is required for --serve")?
-        .parse::<u32>()
-        .map_err(|_| "SOPHIA_SHELL_BAR_THICKNESS must be an integer")?;
-    if allowance == 0 {
-        return Err("admitted shell allowance must be positive".into());
-    }
+    let allowance = allowance()?;
     let revision = entry.revision();
     let capabilities = SOPHIA_SHELL_CAPABILITY_DESCRIPTOR_SWITCHER
         | SOPHIA_SHELL_CAPABILITY_CONTENT_SURFACE
@@ -314,6 +340,15 @@ fn serve<R: ContentRenderer>(
         maximum_revision: revision,
         required_capabilities: capabilities,
         handshake_timeout: Duration::from_secs(5),
+    };
+    #[cfg(feature = "experimental-panel-transfer")]
+    let options = if entry == Entry::PanelTrial {
+        if std::env::var_os("SOPHIA_LAUNCH_AUTH_FD").is_none() {
+            return Err("private panel requires a launch channel".into());
+        }
+        sophia_shell_client::panel_trial::options(options.handshake_timeout)
+    } else {
+        options
     };
     stop.check()?;
     let (connection, _generation_channel) =

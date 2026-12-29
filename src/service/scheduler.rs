@@ -286,7 +286,7 @@ impl<R: ContentRenderer> ShellService<R> {
     }
 }
 
-fn observe_clock(model: &mut Model, now: DateTime<FixedOffset>) -> bool {
+pub(super) fn observe_clock(model: &mut Model, now: DateTime<FixedOffset>) -> bool {
     let changed = model
         .config
         .modules

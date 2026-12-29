@@ -67,6 +67,11 @@ impl ContentPixels {
     pub fn height(&self) -> u32 {
         self.height
     }
+    /// Transfer ownership of the existing packed raster to the private sender.
+    #[cfg(feature = "experimental-panel-transfer")]
+    pub(crate) fn into_bytes(self) -> Vec<u8> {
+        self.bytes
+    }
     /// Immutable wire bytes. Local ownership does not imply Engine acceptance.
     pub fn bytes(&self) -> &[u8] {
         &self.bytes

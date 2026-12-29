@@ -40,6 +40,8 @@ meets its launch and resource-accounting gates.
 
 ## 1. Ownership boundaries
 
+The [protected GPU panel](docs/gpu-panel-sheet.md) moves presentation and release handling into the optional panel role. Its worker owns the imported drawing sheet. Session owns the separate displayed image.
+
 The default-off [SFT producer](docs/native-frame-transactions.md) preserves
 these owners and the retained CPU region plan. It changes whole-frame admission
 on an explicitly selected r13 connection; the normal CLI still selects r10.

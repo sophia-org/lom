@@ -20,9 +20,9 @@ pub struct Submission {
 }
 
 #[derive(Clone)]
-struct Object {
+pub struct Object {
     qid: u64,
-    bytes: Vec<u8>,
+    pub bytes: Vec<u8>,
 }
 
 pub struct Wire {
@@ -30,15 +30,17 @@ pub struct Wire {
     stream: UnixStream,
     input: Vec<u8>,
     fids: HashMap<u32, String>,
-    objects: HashMap<String, Object>,
+    pub objects: HashMap<String, Object>,
     pins: HashMap<u32, Object>,
     transaction: Vec<u8>,
     events: VecDeque<u8>,
-    reader: Option<(u16, u32)>,
+    pub reader: Option<(u16, u32)>,
     read_offset: u64,
     sequence: u64,
     accepted: u64,
-    acked: u64,
+    pub acked: u64,
+    pub submitted: usize,
+    pub offers: VecDeque<(u16, Vec<u8>)>,
     pub submissions: VecDeque<Submission>,
     /// Complete writes to the `owned-ring-v1` control file, in order.
     pub ring_writes: VecDeque<Vec<u8>>,
@@ -63,6 +65,8 @@ impl Wire {
             sequence: 0,
             accepted: 0,
             acked: 0,
+            submitted: 0,
+            offers: VecDeque::new(),
             submissions: VecDeque::new(),
             ring_writes: VecDeque::new(),
             uploads: HashMap::new(),
@@ -304,6 +308,7 @@ impl Wire {
                             (submit.connection_epoch, submit.submission_id),
                             (EPOCH, header.submission_id)
                         );
+                        self.submitted += 1;
                         self.submissions.push_back(Submission {
                             tag,
                             id: submit.submission_id,
@@ -316,6 +321,10 @@ impl Wire {
                         assert!(ack.sequence >= self.acked && ack.sequence <= self.sequence);
                         self.acked = ack.sequence;
                         self.write_reply(tag, count);
+                    }
+                    "sheet-offer" => {
+                        assert_eq!((offset, count), (0, 96));
+                        self.offers.push_back((tag, bytes.to_vec()));
                     }
                     "owned-ring-v1" => {
                         self.ring_writes.push_back(bytes.to_vec());
@@ -361,7 +370,7 @@ impl Wire {
         self.send(117, tag, &response);
     }
 
-    fn write_reply(&mut self, tag: u16, count: u32) {
+    pub fn write_reply(&mut self, tag: u16, count: u32) {
         self.send(119, tag, &count.to_le_bytes());
     }
 

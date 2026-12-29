@@ -9,6 +9,8 @@ mod dma;
 mod dma_layout;
 mod dma_timing;
 mod drm;
+#[cfg(all(target_os = "linux", feature = "experimental-panel-sheet"))]
+pub mod panel_sheet;
 mod readback;
 pub use admission::GpuGrant;
 pub use dma::DmaFrame;
@@ -129,6 +131,10 @@ pub struct GpuPreview {
     blitter: Option<wgpu::util::TextureBlitter>,
     dma_timing: dma_timing::Timer,
     adapter_drm: Option<drm::DrmRenderIdentity>,
+    #[cfg(all(target_os = "linux", feature = "experimental-panel-sheet"))]
+    grant_epoch: Option<u64>,
+    #[cfg(all(target_os = "linux", feature = "experimental-panel-sheet"))]
+    sheet_flight: panel_sheet::SheetFlight,
     _render_node: Option<std::fs::File>,
 }
 impl Drop for GpuPreview {
@@ -173,7 +179,13 @@ impl GpuPreview {
         let selected = admission::select_adapter(grant, &infos, &drm)?;
         let adapter = adapters.swap_remove(selected);
         let adapter_drm = drm[selected].ok_or("selected Vulkan adapter omitted DRM identity")?;
-        Self::from_adapter(adapter, Some(adapter_drm), Some(render_node), &mut stage)
+        let preview = Self::from_adapter(adapter, Some(adapter_drm), Some(render_node), &mut stage);
+        #[cfg(all(target_os = "linux", feature = "experimental-panel-sheet"))]
+        let preview = preview.map(|mut worker| {
+            worker.grant_epoch = Some(grant.epoch);
+            worker
+        });
+        preview
     }
 
     /// Initialize an explicit offscreen diagnostic outside a Sophia shell.
@@ -223,6 +235,10 @@ impl GpuPreview {
             blitter: None,
             dma_timing: dma_timing::Timer::default(),
             adapter_drm,
+            #[cfg(all(target_os = "linux", feature = "experimental-panel-sheet"))]
+            grant_epoch: None,
+            #[cfg(all(target_os = "linux", feature = "experimental-panel-sheet"))]
+            sheet_flight: Default::default(),
             _render_node: render_node,
         })
     }
@@ -271,6 +287,10 @@ impl GpuPreview {
 
     /// Shared by readback and export: a retained job of either kind blocks all new work.
     fn admit(&self, width: u32, height: u32) -> Result<(), String> {
+        #[cfg(all(target_os = "linux", feature = "experimental-panel-sheet"))]
+        if self.sheet_flight.pending() {
+            return Err("GPU sheet submission has no confirmed completion".into());
+        }
         if self.pending.is_some() {
             return Err(
                 "GPU readback previously failed; renderer retains that job and refuses new work"

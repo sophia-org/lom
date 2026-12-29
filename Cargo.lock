@@ -145,6 +145,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0d8c1fef690941d3e7788d328517591fecc684c084084702d6ff1641e993699a"
 
 [[package]]
+name = "block-buffer"
+version = "0.12.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "43e7eabd7bc4da18c621ff9b7b3c6709f373bc4894616cdc37a72d4cf98b5e88"
+dependencies = [
+ "hybrid-array",
+]
+
+[[package]]
 name = "bumpalo"
 version = "3.20.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -280,6 +289,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "cpufeatures"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "792875f53bfca91efff5671af88fdc4e2522c9f2252002f23045316c3aaaba4f"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "crc32fast"
 version = "1.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -295,10 +313,45 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5"
 
 [[package]]
+name = "crypto-common"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453"
+dependencies = [
+ "hybrid-array",
+]
+
+[[package]]
 name = "cursor-icon"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
+
+[[package]]
+name = "curve25519-dalek"
+version = "5.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f"
+dependencies = [
+ "cfg-if",
+ "cpufeatures",
+ "curve25519-dalek-derive",
+ "digest",
+ "fiat-crypto",
+ "rustc_version",
+ "subtle",
+]
+
+[[package]]
+name = "curve25519-dalek-derive"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f46882e17999c6cc590af592290432be3bce0428cb0d5f8b6715e4dc7b383eb3"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
 
 [[package]]
 name = "data-url"
@@ -311,6 +364,16 @@ name = "deranged"
 version = "0.5.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7cd812cc2bc1d69d4764bd80df88b4317eaef9e773c75226407d9bc0876b211c"
+
+[[package]]
+name = "digest"
+version = "0.11.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2"
+dependencies = [
+ "block-buffer",
+ "crypto-common",
+]
 
 [[package]]
 name = "displaydoc"
@@ -346,6 +409,27 @@ name = "dpi"
 version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
+
+[[package]]
+name = "ed25519"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "29fcf32e6c73d1079f83ab4d782de2d81620346a5f38c6237a86a22f8368980a"
+dependencies = [
+ "signature",
+]
+
+[[package]]
+name = "ed25519-dalek"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6ebaa1a2bf1290ab3bfe5a7b771d050ebffab2711c19a81691c683a5144a25de"
+dependencies = [
+ "curve25519-dalek",
+ "ed25519",
+ "sha2",
+ "subtle",
+]
 
 [[package]]
 name = "equivalent"
@@ -386,6 +470,12 @@ name = "fearless_simd"
 version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b97b65636e5b9ef369943878ac74335ba1c55c1cb6adbf1e2c293c624248d693"
+
+[[package]]
+name = "fiat-crypto"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
 
 [[package]]
 name = "find-msvc-tools"
@@ -689,6 +779,15 @@ name = "hexf-parse"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dfa686283ad6dd069f105e5ab091b04c62850d3e4cf5d67debad1933f55023df"
+
+[[package]]
+name = "hybrid-array"
+version = "0.4.16"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bddab54b28b8a2c2c8b5c976a5a325b3f166910cf5b0f64f0a415e9317072a89"
+dependencies = [
+ "typenum",
+]
 
 [[package]]
 name = "icu_collections"
@@ -1094,8 +1193,11 @@ dependencies = [
  "imaging_vello_cpu",
  "kdl",
  "libc",
+ "linux-raw-sys",
  "masonry",
  "masonry_testing",
+ "nix",
+ "rustix",
  "signal-hook",
  "sophia-9p-client",
  "sophia-image-producer",
@@ -1106,6 +1208,18 @@ dependencies = [
  "tokio",
  "wgpu",
  "xilem_masonry",
+]
+
+[[package]]
+name = "lom-panel-role"
+version = "0.1.0"
+dependencies = [
+ "lom",
+ "rustix",
+ "sophia-9p-client",
+ "sophia-launch-client",
+ "sophia-shell-client",
+ "sophia-shell-protocol",
 ]
 
 [[package]]
@@ -1209,6 +1323,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "memoffset"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "488016bfae457b036d996092f6cb448677611ce4449e970ceaf42695203f218a"
+dependencies = [
+ "autocfg",
+]
+
+[[package]]
 name = "metal"
 version = "0.33.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1296,6 +1419,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ee6cda3051665f1fb8d9e08fc35c96d5a244fb1be711a03b71118828afc9a873"
 dependencies = [
  "jni-sys 0.3.1",
+]
+
+[[package]]
+name = "nix"
+version = "0.31.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2bc81ce8148d3b4f3274da811f11cdd824ae661ee4ef732cdb229825cf5be7f7"
+dependencies = [
+ "bitflags",
+ "cfg-if",
+ "cfg_aliases",
+ "libc",
+ "memoffset",
 ]
 
 [[package]]
@@ -1716,6 +1852,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6b1e7f9a428571be2dc5bc0505c13fb6bf936822b894ec87abf8a08a4e51742d"
 
 [[package]]
+name = "rustc_version"
+version = "0.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cfcb3a22ef46e85b45de6ee7e79d063319ebb6594faafcf1c225ea92ab6e9b92"
+dependencies = [
+ "semver",
+]
+
+[[package]]
 name = "rustix"
 version = "1.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1759,6 +1904,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
+name = "semver"
+version = "1.0.28"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
+
+[[package]]
 name = "serde"
 version = "1.0.229"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1786,6 +1937,17 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.5",
+]
+
+[[package]]
+name = "sha2"
+version = "0.11.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
+dependencies = [
+ "cfg-if",
+ "cpufeatures",
+ "digest",
 ]
 
 [[package]]
@@ -1822,6 +1984,12 @@ dependencies = [
  "errno",
  "libc",
 ]
+
+[[package]]
+name = "signature"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "28d567dcbaf0049cb8ac2608a76cd95ff9e4412e1899d389ee400918ca7537f5"
 
 [[package]]
 name = "simd-adler32"
@@ -1878,7 +2046,7 @@ checksum = "ba467056f1b547ed52077911161fc86985becbc60e8e1857c8a144dab0def891"
 [[package]]
 name = "sophia-9p-client"
 version = "0.4.0"
-source = "git+https://github.com/sophia-org/sophia-desktop-sdk-rs?rev=613abd0035fcb011b77d84a2ccb8cf70be758315#613abd0035fcb011b77d84a2ccb8cf70be758315"
+source = "git+https://github.com/sophia-org/sophia-desktop-sdk-rs?rev=71b3e74ed070688f403ab1790c5543643026d93c#71b3e74ed070688f403ab1790c5543643026d93c"
 dependencies = [
  "rustix",
  "sophia-9p-records",
@@ -1888,17 +2056,17 @@ dependencies = [
 [[package]]
 name = "sophia-9p-records"
 version = "0.4.0"
-source = "git+https://github.com/sophia-org/sophia-desktop-sdk-rs?rev=613abd0035fcb011b77d84a2ccb8cf70be758315#613abd0035fcb011b77d84a2ccb8cf70be758315"
+source = "git+https://github.com/sophia-org/sophia-desktop-sdk-rs?rev=71b3e74ed070688f403ab1790c5543643026d93c#71b3e74ed070688f403ab1790c5543643026d93c"
 
 [[package]]
 name = "sophia-desktop-ids"
 version = "0.4.0"
-source = "git+https://github.com/sophia-org/sophia-desktop-sdk-rs?rev=613abd0035fcb011b77d84a2ccb8cf70be758315#613abd0035fcb011b77d84a2ccb8cf70be758315"
+source = "git+https://github.com/sophia-org/sophia-desktop-sdk-rs?rev=71b3e74ed070688f403ab1790c5543643026d93c#71b3e74ed070688f403ab1790c5543643026d93c"
 
 [[package]]
 name = "sophia-image-producer"
 version = "0.4.0"
-source = "git+https://github.com/sophia-org/sophia-desktop-sdk-rs?rev=613abd0035fcb011b77d84a2ccb8cf70be758315#613abd0035fcb011b77d84a2ccb8cf70be758315"
+source = "git+https://github.com/sophia-org/sophia-desktop-sdk-rs?rev=71b3e74ed070688f403ab1790c5543643026d93c#71b3e74ed070688f403ab1790c5543643026d93c"
 dependencies = [
  "rustix",
  "sophia-isb",
@@ -1909,7 +2077,7 @@ dependencies = [
 [[package]]
 name = "sophia-isb"
 version = "0.4.0"
-source = "git+https://github.com/sophia-org/sophia-desktop-sdk-rs?rev=613abd0035fcb011b77d84a2ccb8cf70be758315#613abd0035fcb011b77d84a2ccb8cf70be758315"
+source = "git+https://github.com/sophia-org/sophia-desktop-sdk-rs?rev=71b3e74ed070688f403ab1790c5543643026d93c#71b3e74ed070688f403ab1790c5543643026d93c"
 dependencies = [
  "rustix",
 ]
@@ -1917,7 +2085,7 @@ dependencies = [
 [[package]]
 name = "sophia-launch-client"
 version = "0.4.0"
-source = "git+https://github.com/sophia-org/sophia-desktop-sdk-rs?rev=613abd0035fcb011b77d84a2ccb8cf70be758315#613abd0035fcb011b77d84a2ccb8cf70be758315"
+source = "git+https://github.com/sophia-org/sophia-desktop-sdk-rs?rev=71b3e74ed070688f403ab1790c5543643026d93c#71b3e74ed070688f403ab1790c5543643026d93c"
 dependencies = [
  "rustix",
  "sophia-9p-client",
@@ -1926,12 +2094,17 @@ dependencies = [
 [[package]]
 name = "sophia-lock-protocol"
 version = "0.4.0"
-source = "git+https://github.com/sophia-org/sophia-desktop-sdk-rs?rev=613abd0035fcb011b77d84a2ccb8cf70be758315#613abd0035fcb011b77d84a2ccb8cf70be758315"
+source = "git+https://github.com/sophia-org/sophia-desktop-sdk-rs?rev=71b3e74ed070688f403ab1790c5543643026d93c#71b3e74ed070688f403ab1790c5543643026d93c"
+
+[[package]]
+name = "sophia-pixel-transfer"
+version = "0.4.0"
+source = "git+https://github.com/sophia-org/sophia-desktop-sdk-rs?rev=71b3e74ed070688f403ab1790c5543643026d93c#71b3e74ed070688f403ab1790c5543643026d93c"
 
 [[package]]
 name = "sophia-ring-transport"
 version = "0.4.0"
-source = "git+https://github.com/sophia-org/sophia-desktop-sdk-rs?rev=613abd0035fcb011b77d84a2ccb8cf70be758315#613abd0035fcb011b77d84a2ccb8cf70be758315"
+source = "git+https://github.com/sophia-org/sophia-desktop-sdk-rs?rev=71b3e74ed070688f403ab1790c5543643026d93c#71b3e74ed070688f403ab1790c5543643026d93c"
 dependencies = [
  "libc",
  "rustix",
@@ -1940,12 +2113,13 @@ dependencies = [
 [[package]]
 name = "sophia-shell-client"
 version = "0.4.0"
-source = "git+https://github.com/sophia-org/sophia-desktop-sdk-rs?rev=613abd0035fcb011b77d84a2ccb8cf70be758315#613abd0035fcb011b77d84a2ccb8cf70be758315"
+source = "git+https://github.com/sophia-org/sophia-desktop-sdk-rs?rev=71b3e74ed070688f403ab1790c5543643026d93c#71b3e74ed070688f403ab1790c5543643026d93c"
 dependencies = [
  "rustix",
  "sophia-9p-client",
  "sophia-9p-records",
  "sophia-image-producer",
+ "sophia-pixel-transfer",
  "sophia-shell-protocol",
 ]
 
@@ -1954,6 +2128,7 @@ name = "sophia-shell-gpu"
 version = "0.1.0"
 dependencies = [
  "ash",
+ "ed25519-dalek",
  "imaging",
  "masonry_imaging",
  "pollster",
@@ -1964,7 +2139,7 @@ dependencies = [
 [[package]]
 name = "sophia-shell-protocol"
 version = "0.4.0"
-source = "git+https://github.com/sophia-org/sophia-desktop-sdk-rs?rev=613abd0035fcb011b77d84a2ccb8cf70be758315#613abd0035fcb011b77d84a2ccb8cf70be758315"
+source = "git+https://github.com/sophia-org/sophia-desktop-sdk-rs?rev=71b3e74ed070688f403ab1790c5543643026d93c#71b3e74ed070688f403ab1790c5543643026d93c"
 dependencies = [
  "sophia-desktop-ids",
 ]
@@ -1998,6 +2173,12 @@ checksum = "6637bab7722d379c8b41ba849228d680cc12d0a45ba1fa2b48f2a30577a06731"
 dependencies = [
  "float-cmp",
 ]
+
+[[package]]
+name = "subtle"
+version = "2.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
 name = "svg_fmt"
@@ -2286,6 +2467,12 @@ checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
 dependencies = [
  "core_maths",
 ]
+
+[[package]]
+name = "typenum"
+version = "1.20.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "ui-events"

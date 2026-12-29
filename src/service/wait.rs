@@ -12,7 +12,11 @@ impl<R: ContentRenderer> ShellService<R> {
             .wake_deadline()
             .into_iter()
             .chain(self.renderer.completion_deadline())
-            .chain(self.presentations.iter().map(|pending| pending.deadline))
+            .chain(
+                self.presentations
+                    .iter()
+                    .filter_map(|p| p.response_deadline(&self.connection)),
+            )
             .chain(self.panels.iter().filter_map(|panel| panel.retry_at))
             .chain(self.panels.iter().filter_map(|p| p.calendar.deadline()))
             .chain(
@@ -122,6 +126,10 @@ pub(super) fn connection_wait(
         && let Some(fd) = image.image_fd
     {
         fds[1] = crate::wake::interest(fd, image.image_events.0 as i16);
+    }
+    #[cfg(feature = "experimental-panel-transfer")]
+    if let Some(fd) = connection.panel_writable() {
+        fds[1] = crate::wake::interest(fd, libc::POLLOUT);
     }
     if let Some(fd) = worker {
         fds[2] = crate::wake::interest(fd, libc::POLLIN);

@@ -10,7 +10,11 @@ publish = false
 [lints.rust]
 missing_docs = "warn"
 
+[features]
+experimental-panel-sheet = ["dep:ed25519-dalek", "rustix/rand", "rustix/event", "rustix/net"]
+
 [dependencies]
+ed25519-dalek = { version = "=3.0.0", default-features = false, optional = true }
 imaging = "0.0.1"
 masonry_imaging = { git = "https://github.com/linebender/xilem", rev = "b81d8d7a631849def6eeab282561439b963862e5", default-features = false, features = ["imaging_vello"] }
 wgpu = { version = "28.0", default-features = false, features = ["vulkan", "wgsl", "std", "parking_lot"] }
@@ -19,4 +23,4 @@ pollster = "0.4"
 rustix = { version = "1.1", features = ["fs", "time"] }
 
 [dev-dependencies]
-rustix = { version = "1.1", features = ["fs", "net", "time"] }
+rustix = { version = "1.1", features = ["fs", "net", "time", "process"] }
