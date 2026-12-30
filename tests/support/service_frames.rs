@@ -402,3 +402,35 @@ fn sft_registers_at_enqueue_before_the_presentation_outcome() {
     );
     assert!(session.frame(&model).stream);
 }
+
+/// A pull commit names an image that was accepted before it. The owner keeps
+/// that image after a cancelled frame until the client retires it. The peer
+/// refuses a second retire, or any retire of the picture on screen.
+#[test]
+fn cancelled_frame_retires_an_image_accepted_before_its_commit() {
+    use super::session::Control;
+    let mut session = established();
+    for shown in [2u32, 4] {
+        session.control(Control::HoldCancel(true));
+        let model = session.set(shown.into(), 1);
+        // Revision 13 carried the image. From here it stands as revision 19 does.
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while !session
+            .service
+            .presentations
+            .first_mut()
+            .is_some_and(|p| p.separate_settled_image())
+        {
+            assert!(Instant::now() < deadline, "the image never settled");
+            session.service.step().unwrap();
+            std::thread::yield_now();
+        }
+        session.control(Control::HoldCancel(false));
+        session.until(|service| service.panels[0].retry_at.is_some());
+        let presented = session.service.panels[0].presented.as_ref().unwrap();
+        assert_eq!(presented.candidate_generation, u64::from(shown));
+        let retried = session.frame(&model);
+        assert_eq!(retried.generation, u64::from(shown) + 2);
+        assert_eq!(retried.uploads, 1);
+    }
+}

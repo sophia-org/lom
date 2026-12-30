@@ -111,6 +111,9 @@ pub(in crate::service) struct Frame {
 
 pub(in crate::service) enum Control {
     CancelNext,
+    /// Cancel the next frame, but not before `false`.
+    #[cfg(feature = "experimental-frame-transactions")]
+    HoldCancel(bool),
     #[cfg(feature = "experimental-frame-transactions")]
     FrameAction(bool),
     #[cfg(feature = "experimental-frame-transactions")]
@@ -219,12 +222,26 @@ fn server(
     let mut uploaded = (0, 0);
     let mut cancel_next = false;
     #[cfg(feature = "experimental-frame-transactions")]
+    let (mut hold_cancel, mut held_cancel) = (false, None);
+    #[cfg(feature = "experimental-frame-transactions")]
     let mut stream = super::frames::Script::default();
     let mut parts = std::collections::VecDeque::new();
     loop {
         for control in controls.try_iter() {
             match control {
                 Control::CancelNext => cancel_next = true,
+                #[cfg(feature = "experimental-frame-transactions")]
+                Control::HoldCancel(true) => {
+                    cancel_next = true;
+                    hold_cancel = true;
+                }
+                // Keep the image. Only an explicit retire may release it.
+                #[cfg(feature = "experimental-frame-transactions")]
+                Control::HoldCancel(false) => {
+                    hold_cancel = false;
+                    let (tx, outcome) = held_cancel.take().expect("held commit");
+                    stream.cancel(&peer, tx, outcome);
+                }
                 #[cfg(feature = "experimental-frame-transactions")]
                 Control::FrameAction(before) => stream.action_before = Some(before),
                 #[cfg(feature = "experimental-frame-transactions")]
@@ -364,6 +381,10 @@ fn server(
                     uploaded = (0, 0);
                     #[cfg(feature = "experimental-frame-transactions")]
                     if stream.pending() {
+                        if hold_cancel {
+                            held_cancel = Some((tx, outcome));
+                            continue;
+                        }
                         stream.cancel(&peer, tx, outcome);
                         for placement in &placements {
                             let resource = placement.resource;

@@ -87,6 +87,16 @@ impl PendingPresentation {
         self.phase = PresentationPhase::RetireNeeded;
     }
 
+    /// Once the image has settled, stand as a commit that named it.
+    #[cfg(all(test, target_os = "linux", feature = "experimental-frame-transactions"))]
+    pub(super) fn separate_settled_image(&mut self) -> bool {
+        let settled = self.frame.is_some() && self.offer.is_none();
+        if settled {
+            self.frame = Some(frames::PendingFrame::Submitted { image: false });
+        }
+        settled
+    }
+
     pub(super) fn render_request(&self) -> Option<(regions::Placement, Model, bool)> {
         (self.phase == PresentationPhase::AwaitRender).then(|| {
             (

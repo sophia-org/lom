@@ -15,7 +15,10 @@ pub(in crate::service) struct FrameOutput {
 }
 
 pub(super) enum PendingFrame {
-    Submitted,
+    /// Whether the commit carried its image, or named one accepted before it.
+    Submitted {
+        image: bool,
+    },
     Refused,
 }
 
@@ -407,7 +410,7 @@ impl<R: ContentRenderer> ShellService<R> {
                 targets: frame.candidate.targets,
             })
             .map_err(|e| format!("frame input lifecycle: {e:?}"))?;
-        pending.frame = Some(PendingFrame::Submitted);
+        pending.frame = Some(PendingFrame::Submitted { image: copying });
         pending.candidate = generation;
         pending.phase = PresentationPhase::CandidateSubmitted;
         pending.deadline = Instant::now() + RESPONSE_TIMEOUT;
@@ -501,9 +504,10 @@ impl<R: ContentRenderer> ShellService<R> {
                 }
                 // The owner automatically retires a cancelled frame's private
                 // copy. ResourceReleased may be next in this same journal read.
+                // An image accepted before the commit still needs our request.
                 if outcome.kind == CANDIDATE_REJECTED
                     && outcome.reason == ContentReason::Cancelled as u16
-                    && pending.uploads != 0
+                    && matches!(pending.frame, Some(PendingFrame::Submitted { image: true }))
                 {
                     let slot = &mut self.panels[index].resources[pending.slot_index];
                     if slot.id != pending.resource.id
