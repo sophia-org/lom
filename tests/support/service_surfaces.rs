@@ -38,9 +38,13 @@ fn allocation(id: u64, width: u32, height: u32) -> ContentAllocationResult {
 
 /// A shown bar with a clock, on slot zero.
 fn panel() -> Panel {
-    let (config, theme) = parse_shell_config(
-        "version 1\npanel \"p\" { height 24; start { workspaces \"w\"; }; end { clock \"c\" { format \"%H:%M:%S\"; format-popup \"%B\"; }; }; }\ntheme \"t\" { defaults { font-size 13; }; }",
-    )
+    panel_with("")
+}
+
+fn panel_with(module: &str) -> Panel {
+    let (config, theme) = parse_shell_config(&format!(
+        "version 1\npanel \"p\" {{ height 24; start {{ workspaces \"w\"; }}; end {{ clock \"c\" {{ format \"%H:%M:%S\"; format-popup \"%B\"; }}; {module} }}; }}\ntheme \"t\" {{ defaults {{ font-size 13; }}; }}"
+    ))
     .unwrap();
     let time = DateTime::parse_from_rfc3339("2026-12-30T12:00:00Z").unwrap();
     let mut model = Model::new(config, theme, 1, time);
@@ -355,4 +359,50 @@ fn a_popout_without_room_has_no_button() {
         assert_eq!(toggles(&model), fits, "{room:?}");
         assert!(!crate::modules::same_panel_pixels(&before, &model));
     }
+}
+
+#[test]
+fn another_default_device_at_the_same_level_redraws_the_open_volume_popout() {
+    use sophia_service_client::protocol::{Device, Endpoint, VolumeFacts};
+    let sound = |target, default| {
+        let output = Endpoint {
+            devices: [(1, "Speakers"), (2, "Headphones")]
+                .map(|(id, name)| Device {
+                    id,
+                    name: name.into(),
+                })
+                .into(),
+            default: Some(default),
+            level_permille: Some(200),
+            muted: Some(false),
+            can_set_level: true,
+            can_set_mute: true,
+            can_set_default: true,
+        };
+        let facts = VolumeFacts {
+            linked: false,
+            input: output.clone(),
+            output,
+        };
+        Msg::Volume(Some(crate::model::Volume { target, facts }))
+    };
+    let mut panel = panel_with("volume \"v\" { visible-when \"available\"; };");
+    crate::update::update(&mut panel.model, sound(1, 1));
+    let volume = panel.model.module_id(2);
+    crate::update::update(&mut panel.model, Msg::TogglePopout(volume));
+    let (width, height) = popout_size(&panel.model);
+    panel.calendar.allocation = Some(allocation(POPOUT, width, height));
+    while turn(&mut panel).is_some() {}
+    let speakers = controls(&panel);
+
+    let before = panel.model.clone();
+    crate::update::update(&mut panel.model, sound(2, 2));
+    assert!(!crate::modules::same_panel_pixels(&before, &panel.model));
+    assert_eq!(turn(&mut panel), Some(true));
+    assert_eq!(turn(&mut panel), None);
+    let messages = |targets: Vec<ContentTargetLayout>| {
+        let messages = targets.into_iter().map(|target| target.message);
+        messages.collect::<Vec<_>>()
+    };
+    assert_ne!(messages(controls(&panel)), messages(speakers));
 }
