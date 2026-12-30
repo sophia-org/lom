@@ -54,6 +54,8 @@ enum Control {
     Dismiss(Dismiss),
     /// Keep the next bar frame from being shown until released.
     HoldFrame(bool),
+    /// Cancel the next frame, as Session does while the screen is locked.
+    CancelFrame,
 }
 
 /// One scene on screen.
@@ -83,6 +85,7 @@ struct Owner {
     copied: Option<ContentResourceId>,
     dismiss: Option<Dismiss>,
     hold: bool,
+    cancel: bool,
     epoch: u64,
     events: u64,
 }
@@ -366,6 +369,10 @@ impl Owner {
         if !popout && self.scene.len() == 2 {
             assert_eq!(changed, 0);
         }
+        if std::mem::take(&mut self.cancel) {
+            self.outcome(&commit, 3, ContentReason::Cancelled as u16);
+            return;
+        }
         if popout
             && self
                 .child
@@ -524,6 +531,7 @@ impl Owner {
                         self.dismiss_at(Dismiss::Now);
                     }
                     Control::HoldFrame(hold) => self.hold = hold,
+                    Control::CancelFrame => self.cancel = true,
                 }
             }
             while let Some(submission) = self.wire.submissions.pop_front() {
@@ -643,6 +651,7 @@ impl Session {
                 copied: None,
                 dismiss: None,
                 hold: false,
+                cancel: false,
                 epoch: 0,
             }
             .run();
@@ -826,8 +835,8 @@ fn the_bar_survives_a_popout_that_session_closes_at_any_moment() {
     }
 }
 
-#[test]
-fn a_click_during_a_bar_frame_opens_once_that_frame_is_shown() {
+/// A bar frame that Session holds, and a click made while it waits.
+fn clicked_during_a_frame() -> Session {
     let mut session = Session::start();
     session.control(Control::HoldFrame(true));
     session.tick();
@@ -838,7 +847,28 @@ fn a_click_during_a_bar_frame_opens_once_that_frame_is_shown() {
     session.until("the click was lost", |service| {
         service.panels[0].calendar.opening()
     });
+    session
+}
+
+#[test]
+fn a_click_during_a_bar_frame_opens_once_that_frame_is_shown() {
+    let mut session = clicked_during_a_frame();
     session.control(Control::HoldFrame(false));
     session.scene(1);
     session.scene(2);
+}
+
+#[test]
+fn a_click_during_a_frame_cancelled_by_a_lock_never_opens() {
+    let mut session = clicked_during_a_frame();
+    session.control(Control::CancelFrame);
+    session.control(Control::HoldFrame(false));
+    // The bar's own retry comes next, without a popout request before it.
+    session.scene(1);
+    let calendar = &session.service().panels[0].calendar;
+    assert!(!calendar.opening() && calendar.allocation.is_none());
+    session.tick();
+    session.scene(1);
+    let opened = session.open();
+    assert_eq!(opened.pictures.len(), 2);
 }

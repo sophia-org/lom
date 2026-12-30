@@ -30,6 +30,12 @@ impl Calendar {
                 .is_some_and(|(req, _)| req.operation == CREATE_ALLOCATION)
     }
 
+    /// Session cancelled the frame that the click waited for, as it does when
+    /// the screen locks. The click must not take effect after unlock.
+    pub(super) fn forget_click(&mut self) {
+        self.wanted = None;
+    }
+
     pub(super) fn deadline(&self) -> Option<Instant> {
         self.pending
             .as_ref()

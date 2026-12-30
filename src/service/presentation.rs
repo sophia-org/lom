@@ -294,6 +294,7 @@ impl<R: ContentRenderer> ShellService<R> {
         #[cfg(feature = "experimental-panel-pull")]
         if old_phase == PresentationPhase::PullCancelled && progressed {
             // R settled only the source. No resource exists to commit or retire.
+            self.panels[pending.panel].calendar.forget_click();
             self.panels[pending.panel].retry_cancelled_pull(
                 pending.slot_index,
                 pending.resource,
@@ -303,6 +304,7 @@ impl<R: ContentRenderer> ShellService<R> {
         }
         if pending.phase == PresentationPhase::Presented {
             if pending.discard {
+                self.panels[pending.panel].calendar.forget_click();
                 self.panels[pending.panel].dirty = true;
                 self.panels[pending.panel].interaction_dirty = true;
                 return Ok(false);

@@ -487,7 +487,7 @@ impl<R: ContentRenderer> ShellService<R> {
         source: sophia_image_producer::ExclusivePanel,
     ) -> Result<(), String> {
         if !matches!(self.config.position, Position::Top) {
-            return Err("pull requires a top panel".into());
+            return Err("pull requires position \"top\" in the panel configuration".into());
         }
         let a = &self.panels[0].allocation;
         if a.grant != self.limits.grant
