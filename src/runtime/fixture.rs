@@ -89,6 +89,7 @@ pub fn parse_fixture(
                                 | ModuleKind::Battery
                                 | ModuleKind::SysInfo
                                 | ModuleKind::Tray
+                                | ModuleKind::Volume
                         )
                 }) {
                     return Err(error(

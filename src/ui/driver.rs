@@ -1,4 +1,4 @@
-use super::{MONO_BOLD, MONO_REGULAR, UiState, calendar_view, panel_view};
+use super::{MONO_BOLD, MONO_REGULAR, UiState, panel_view, views::popout_view};
 use crate::{
     model::Model,
     update::{Effect, Msg, update},
@@ -256,7 +256,7 @@ fn make_view(
     calendar: bool,
 ) -> MasonryRoot<UiState> {
     if calendar {
-        MasonryRoot::new(calendar_view(model))
+        MasonryRoot::new(popout_view(model))
     } else {
         MasonryRoot::new(panel_view(
             model,
@@ -286,8 +286,8 @@ fn collect_buttons(
 }
 
 fn button_meanings(model: &Model, calendar: bool) -> Vec<(Msg, u64, u64, u64)> {
-    // Both surfaces use one candidate. Leave the first three free IDs to the
-    // popout, even when closed, and preserve the WM's opaque numbers verbatim.
+    // Both surfaces use one candidate. Leave the first free IDs to the popout,
+    // even when closed, and preserve the WM's opaque numbers verbatim.
     let ids = (1..=u64::MAX).rev().filter(|id| {
         !model
             .workspaces
@@ -296,7 +296,7 @@ fn button_meanings(model: &Model, calendar: bool) -> Vec<(Msg, u64, u64, u64)> {
             .any(|entry| entry.id == *id || entry.action == Some(*id))
     });
     if calendar {
-        let Some((owner, messages)) = super::views::calendar_buttons(model) else {
+        let Some((owner, messages)) = super::views::popout_buttons(model) else {
             return Vec::new();
         };
         return messages
@@ -305,7 +305,7 @@ fn button_meanings(model: &Model, calendar: bool) -> Vec<(Msg, u64, u64, u64)> {
             .map(|(message, id)| (message, id, id, owner.generation))
             .collect();
     }
-    let mut clocks = ids.skip(3);
+    let mut toggles = ids.skip(crate::modules::volume_popout::MAX_TARGETS);
     let mut meanings = Vec::new();
     for region in [
         crate::config::Region::Start,
@@ -343,10 +343,13 @@ fn button_meanings(model: &Model, calendar: bool) -> Vec<(Msg, u64, u64, u64)> {
                             }),
                     );
                 }
-                crate::config::ModuleKind::Clock => {
+                kind if kind == crate::config::ModuleKind::Clock
+                    || (kind == crate::config::ModuleKind::Volume
+                        && super::views::volume_button(model).is_some()) =>
+                {
                     let owner = model.module_id(index);
-                    let id = clocks.next().expect("bounded indicator and module lists");
-                    meanings.push((Msg::ToggleCalendar(owner), id, id, owner.generation));
+                    let id = toggles.next().expect("bounded indicator and module lists");
+                    meanings.push((Msg::TogglePopout(owner), id, id, owner.generation));
                 }
                 _ => {}
             }
@@ -391,6 +394,19 @@ fn trim_snapped_overlap(targets: &mut [ContentTargetLayout], vertical: bool) {
         let (before, after) = targets.split_at_mut(index);
         let prior = &before[index - 1];
         let current = &mut after[0];
+        // Rounding can only overlap neighbours, not targets in another row.
+        let apart = |at: i32, size: u32, other: i32, other_size: u32| {
+            at >= other.saturating_add_unsigned(other_size)
+                || other >= at.saturating_add_unsigned(size)
+        };
+        let elsewhere = if vertical {
+            apart(prior.x, prior.width, current.x, current.width)
+        } else {
+            apart(prior.y, prior.height, current.y, current.height)
+        };
+        if elsewhere {
+            continue;
+        }
         if vertical {
             let prior_end = prior.y.saturating_add_unsigned(prior.height);
             if current.y < prior_end {

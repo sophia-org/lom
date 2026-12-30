@@ -13,7 +13,7 @@ fn calendar_open_navigate_tick_dismiss_and_reopen() {
     let mut model = support::model();
     let id = model.module_id(5);
     assert_eq!(
-        update(&mut model, Msg::ToggleCalendar(id)),
+        update(&mut model, Msg::TogglePopout(id)),
         vec![Effect::RequestPopout(id)]
     );
     update(&mut model, Msg::CalendarStep(id, 1));
@@ -35,7 +35,7 @@ fn calendar_open_navigate_tick_dismiss_and_reopen() {
         vec![Effect::WithdrawPopout(id)]
     );
     assert!(update(&mut model, Msg::Dismiss(id)).is_empty());
-    update(&mut model, Msg::ToggleCalendar(id));
+    update(&mut model, Msg::TogglePopout(id));
     assert_eq!(model.month.month(), 9);
     update(&mut model, Msg::PopoutRejected(id));
     assert_eq!(model.popout, None);
@@ -53,7 +53,7 @@ fn calendar_handles_leap_year_and_year_rollover() {
     );
     let mut model = support::model();
     let id = model.module_id(5);
-    update(&mut model, Msg::ToggleCalendar(id));
+    update(&mut model, Msg::TogglePopout(id));
     model.month = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
     update(&mut model, Msg::CalendarStep(id, 1));
     assert_eq!(model.month, NaiveDate::from_ymd_opt(2027, 1, 1).unwrap());
@@ -66,14 +66,14 @@ fn stale_module_results_cannot_update_a_replacement() {
     let mut model = support::model();
     let id = model.module_id(5);
     let config = model.config.clone();
-    update(&mut model, Msg::ToggleCalendar(id));
+    update(&mut model, Msg::TogglePopout(id));
     assert_eq!(
         update(&mut model, Msg::ReplaceConfiguration(config)),
         vec![Effect::WithdrawPopout(id)]
     );
     let before = model.clone();
     for msg in [
-        Msg::ToggleCalendar(id),
+        Msg::TogglePopout(id),
         Msg::Time(
             id,
             DateTime::parse_from_rfc3339("2000-01-01T00:00:00Z").unwrap(),
@@ -87,7 +87,7 @@ fn stale_module_results_cannot_update_a_replacement() {
     let new_id = model.module_id(5);
     assert_ne!(new_id, id);
     assert_eq!(
-        update(&mut model, Msg::ToggleCalendar(new_id)),
+        update(&mut model, Msg::TogglePopout(new_id)),
         vec![Effect::RequestPopout(new_id)]
     );
 }
@@ -151,11 +151,11 @@ fn reducer_replay_is_deterministic_and_wrong_module_actions_are_inert() {
     let mut b = a.clone();
     let id = a.module_id(5);
     for msg in [
-        Msg::ToggleCalendar(id),
+        Msg::TogglePopout(id),
         Msg::CalendarStep(id, -1),
         Msg::CalendarStep(id, -1),
         Msg::Dismiss(id),
-        Msg::ToggleCalendar(ModuleId {
+        Msg::TogglePopout(ModuleId {
             index: 0,
             generation: 1,
         }),

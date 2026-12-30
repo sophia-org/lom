@@ -61,6 +61,7 @@ panel "main" {
 | battery `show_if` script | `visible-when "available"` | Hide absent observation; never executes a command |
 | `sys_info` | `sys-info` | CPU, memory and swap use from Sophia's [`system` service](https://github.com/sophia-org/sophia/blob/master/docs/sophia-service-files.md) |
 | `battery` | `battery` | Charge, power state and time left from Sophia's [`battery` service](https://github.com/sophia-org/sophia/blob/master/docs/sophia-service-files.md) |
+| `volume` | `volume` | Speaker level from Sophia's [`volume` service](https://github.com/sophia-org/sophia/blob/master/docs/sophia-service-files.md), with a popout to change it |
 | `focused`, `tray` | `focused`, `tray` | Text presentations from explicit fixtures only |
 
 `sys-info` needs `services "system"` on this shell component in Sophia's
@@ -72,6 +73,14 @@ out any figure the host cannot measure. Lom reads no host files itself.
 both names both: `services "system" "battery"`. It reads `62% BAT charging 1:30`,
 where the time is hours and minutes until full, or until empty on battery power.
 Only the host's own estimate is shown, and many Linux laptops have none.
+
+`volume` needs `services "volume"`, and `service-actions "volume"` as well to
+change anything. It reads `45% VOL` or `muted VOL`. A click opens a popout with
+the speakers and the microphone. Click a point on a level bar to set that level,
+in steps of 5%, or of 10% when there are more than six devices to list. The
+popout also mutes and chooses the default devices. It offers only what the host
+allows, and shows a change once Sophia reports it. Without the action grant the
+controls still appear, but a click does nothing.
 
 The current clock consumes explicit offset-bearing time observations. Locale
 and timezone discovery, real-time scheduling and locale-sensitive calendars are

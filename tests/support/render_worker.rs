@@ -141,7 +141,7 @@ fn calendar_and_parent_keep_separate_layouts_until_parent_replacement() {
     };
     let mut parent = identity();
     let (_, buttons) = hosts.scene(panel(parent)).unwrap();
-    let Msg::ToggleCalendar(clock) = buttons[0].message else {
+    let Msg::TogglePopout(clock) = buttons[0].message else {
         panic!("panel should expose the clock");
     };
     let mut wrong_role = panel(parent);

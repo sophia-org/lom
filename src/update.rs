@@ -2,10 +2,10 @@
 
 use crate::{
     config::ModuleKind,
-    model::{Model, ModuleId, WorkspaceSnapshot},
+    model::{Model, ModuleId, Volume, WorkspaceSnapshot},
 };
 use chrono::{DateTime, Datelike, FixedOffset, Months};
-use sophia_service_client::protocol::{BatteryFacts, SystemFacts};
+use sophia_service_client::protocol::{Action, BatteryFacts, SystemFacts};
 
 /// Semantic input from an adapter or retained action binding.
 #[derive(Clone, Debug, PartialEq)]
@@ -26,8 +26,12 @@ pub enum Msg {
     System(Option<SystemFacts>),
     /// The same for the host's battery.
     Battery(Option<BatteryFacts>),
-    /// Toggle local calendar intent.
-    ToggleCalendar(ModuleId),
+    /// The same for the host's sound.
+    Volume(Option<Volume>),
+    /// Toggle the popout of a clock or volume module.
+    TogglePopout(ModuleId),
+    /// Change the sound that the popout showed, named by its target generation.
+    ChangeVolume(ModuleId, u64, Action),
     /// Previous/next month, with the originating module identity.
     CalendarStep(ModuleId, i32),
     /// Outside dismissal or explicit close, already target-resolved by its caller.
@@ -54,6 +58,8 @@ pub enum Effect {
     RequestPopout(ModuleId),
     /// Withdraw an existing/desired calendar allocation.
     WithdrawPopout(ModuleId),
+    /// Ask Sophia once to change the sound; its next observation shows the result.
+    ChangeVolume(u64, Action),
     /// Authorized semantic indicator activation, revalidated by the real driver.
     ActivateWorkspace {
         /// Connection epoch.
@@ -125,7 +131,26 @@ pub fn update(model: &mut Model, message: Msg) -> Vec<Effect> {
             model.battery = facts;
             Vec::new()
         }
-        Msg::ToggleCalendar(id) if is_kind(model, id, ModuleKind::Clock) => {
+        Msg::Volume(volume) => {
+            model.volume = volume;
+            match model.popout {
+                Some(id) if model.volume.is_none() && is_kind(model, id, ModuleKind::Volume) => {
+                    close(model)
+                }
+                _ => Vec::new(),
+            }
+        }
+        Msg::ChangeVolume(id, target, action)
+            if model.owns(id)
+                && model.popout == Some(id)
+                && model.volume.as_ref().is_some_and(|v| v.target == target) =>
+        {
+            vec![Effect::ChangeVolume(target, action)]
+        }
+        Msg::TogglePopout(id)
+            if is_kind(model, id, ModuleKind::Clock)
+                || (is_kind(model, id, ModuleKind::Volume) && model.volume.is_some()) =>
+        {
             if model.popout == Some(id) {
                 return close(model);
             }

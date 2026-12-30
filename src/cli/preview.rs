@@ -45,7 +45,7 @@ pub(super) fn run(
         .position(|m| m.kind == ModuleKind::Clock)
     {
         let id = calendar.module_id(index);
-        update(&mut calendar, Msg::ToggleCalendar(id));
+        update(&mut calendar, Msg::TogglePopout(id));
         Some(PreviewDriver::new(
             calendar,
             (340.0 * scale).ceil() as u32,

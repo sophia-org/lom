@@ -4,6 +4,7 @@ mod driver;
 mod views;
 
 pub use driver::{ContentTargetLayout, PreviewDriver, PreviewScene, retarget_unchanged_panel};
+pub(crate) use views::popout_size;
 pub use views::{UiState, calendar_view, panel_view};
 
 /// Bundled font bytes, explicitly registered without system font discovery.

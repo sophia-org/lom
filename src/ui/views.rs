@@ -1,7 +1,7 @@
 use crate::{
     config::{Color as ModelColor, ModuleKind, Position, Region, Style},
     model::{Model, ModuleId},
-    modules,
+    modules::{self, volume_popout},
     update::Msg,
 };
 use chrono::Datelike;
@@ -151,7 +151,7 @@ pub fn panel_view(model: &Model, width: f64, height: f64) -> impl WidgetView<UiS
                         ModuleKind::Clock => control(
                             model.time.format(&config.format).to_string(),
                             &style,
-                            Msg::ToggleCalendar(id),
+                            Msg::TogglePopout(id),
                             f64::from(model.config.height),
                         )
                         .background_color(color(style.background))
@@ -164,19 +164,32 @@ pub fn panel_view(model: &Model, width: f64, height: f64) -> impl WidgetView<UiS
                                 model.system.as_ref().and_then(modules::system)
                             } else if config.kind == ModuleKind::Battery {
                                 model.battery.as_ref().and_then(modules::battery)
+                            } else if config.kind == ModuleKind::Volume {
+                                volume_button(model)
                             } else {
                                 None
                             };
                             if observation.is_none() && config.visible_when_available {
                                 return None;
                             }
-                            text(
-                                observation.unwrap_or_else(|| {
-                                    format!("{} unavailable", config.kind.name())
-                                }),
-                                &style,
-                            )
-                            .boxed()
+                            let opens = config.kind == ModuleKind::Volume && !model.fixture;
+                            match observation {
+                                Some(value) if opens => control(
+                                    value,
+                                    &style,
+                                    Msg::TogglePopout(id),
+                                    f64::from(model.config.height),
+                                )
+                                .background_color(color(style.background))
+                                .boxed(),
+                                value => text(
+                                    value.unwrap_or_else(|| {
+                                        format!("{} unavailable", config.kind.name())
+                                    }),
+                                    &style,
+                                )
+                                .boxed(),
+                            }
                         }
                     };
                     // Gaps belong to individual modules so kind/instance overrides remain meaningful.
@@ -214,6 +227,99 @@ pub fn panel_view(model: &Model, width: f64, height: f64) -> impl WidgetView<UiS
     flex(axis, groups)
         .gap(0.px())
         .dims((width.px(), height.px()))
+        .background_color(color(model.theme.defaults.background))
+}
+
+/// The panel's volume text, which is also a button, for a live observation.
+pub(super) fn volume_button(model: &Model) -> Option<String> {
+    let volume = model.volume.as_ref().filter(|_| !model.fixture)?;
+    modules::volume(&volume.facts)
+}
+
+/// The open popout's messages, in the order of its buttons.
+pub(super) fn popout_buttons(model: &Model) -> Option<(ModuleId, Vec<Msg>)> {
+    if let Some((id, messages)) = calendar_buttons(model) {
+        return Some((id, messages.into()));
+    }
+    let (id, rows) = volume_rows(model)?;
+    let messages = rows.into_iter().flatten().filter_map(|cell| cell.message);
+    Some((id, messages.collect()))
+}
+
+fn volume_rows(model: &Model) -> Option<(ModuleId, Vec<Vec<volume_popout::Cell>>)> {
+    let id = model.popout.filter(|id| model.owns(*id))?;
+    let volume = model.volume.as_ref()?;
+    (model.config.modules[id.index].kind == ModuleKind::Volume)
+        .then(|| (id, volume_popout::rows(id, volume)))
+}
+
+/// Logical size to ask for when the popout opens.
+pub(crate) fn popout_size(model: &Model) -> (u32, u32) {
+    volume_rows(model).map_or((340, 280), |(_, rows)| {
+        let (height, gap) = volume_popout::ROW;
+        let rows = rows.len() as u32 * (height + gap);
+        (volume_popout::WIDTH + 20, rows - gap + 20)
+    })
+}
+
+/// Content of whichever popout is open.
+pub(super) fn popout_view(model: &Model) -> Box<AnyWidgetView<UiState>> {
+    match volume_rows(model) {
+        Some((id, rows)) => volume_view(model, id, rows).boxed(),
+        None => calendar_view(model).boxed(),
+    }
+}
+
+fn volume_view(
+    model: &Model,
+    id: ModuleId,
+    rows: Vec<Vec<volume_popout::Cell>>,
+) -> impl WidgetView<UiState> + use<> {
+    let style = model.theme.resolve(&model.config.modules[id.index]);
+    let (height, gap) = volume_popout::ROW;
+    let rows: Vec<BoxView> = rows
+        .into_iter()
+        .map(|cells| {
+            let cells: Vec<BoxView> = cells
+                .into_iter()
+                .map(|cell| {
+                    let fill = color(match cell.fill {
+                        volume_popout::Fill::Plain => style.background,
+                        volume_popout::Fill::Raised => style.selected,
+                        volume_popout::Fill::Active => style.active,
+                    });
+                    // A button centres its text. A whole row starts at the left.
+                    let content = text(cell.text, &style);
+                    let content = if cell.width == volume_popout::WIDTH {
+                        sized_box(content).width(cell.width.px()).boxed()
+                    } else {
+                        content.boxed()
+                    };
+                    match cell.message {
+                        Some(message) => button(content, move |state: &mut UiState| {
+                            state.queue(message.clone())
+                        })
+                        .padding(Padding::ZERO)
+                        .corner_radius(0.px())
+                        .border_width(0.px())
+                        .background_color(fill)
+                        .dims((cell.width.px(), height.px()))
+                        .boxed(),
+                        // Level with the centred text of the buttons beside it.
+                        None => sized_box(content)
+                            .padding(Padding::top(5.px()))
+                            .background_color(fill)
+                            .dims((cell.width.px(), height.px()))
+                            .boxed(),
+                    }
+                })
+                .collect();
+            flex_row(cells).gap(0.px()).boxed()
+        })
+        .collect();
+    flex_col(rows)
+        .gap(gap.px())
+        .padding(10.px())
         .background_color(color(model.theme.defaults.background))
 }
 

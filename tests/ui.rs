@@ -125,7 +125,7 @@ fn only_active_workspace_has_an_underline_after_reconciliation() {
 fn calendar_and_week_numbers_have_reviewable_snapshots() {
     let mut model = support::model();
     let id = model.module_id(5);
-    update(&mut model, Msg::ToggleCalendar(id));
+    update(&mut model, Msg::TogglePopout(id));
     let mut driver = PreviewDriver::new(model.clone(), 340, 280, 1.0, true).unwrap();
     snapshot("calendar", &raster(&mut driver));
     model.config.modules[5].show_week_numbers = true;
@@ -223,10 +223,10 @@ fn actual_widget_click_emits_a_message_before_the_reducer_changes_state() {
     assert_eq!(state.model.popout, None, "view callback only enqueues");
     assert_eq!(
         state.take_messages().unwrap(),
-        vec![Msg::ToggleCalendar(clock)]
+        vec![Msg::TogglePopout(clock)]
     );
     assert_eq!(
-        update(&mut state.model, Msg::ToggleCalendar(clock)),
+        update(&mut state.model, Msg::TogglePopout(clock)),
         vec![Effect::RequestPopout(clock)]
     );
     assert!(state.take_messages().unwrap().is_empty());
@@ -261,7 +261,7 @@ fn workspace_targets_come_from_the_same_masonry_layout_as_pixels() {
     let (scene, targets) = driver.scene_and_targets();
     assert_eq!((scene.width, scene.height), (1280, 24));
     assert_eq!(targets.len(), expected + 1);
-    assert_eq!(targets[expected].message, Msg::ToggleCalendar(clock));
+    assert_eq!(targets[expected].message, Msg::TogglePopout(clock));
     assert!(targets.iter().all(|target| {
         target.x >= 0
             && target.y >= 0
@@ -299,7 +299,7 @@ fn revision_only_retarget_keeps_pixels_geometry_and_old_messages() {
             (prior.x, prior.y, prior.width, prior.height),
             (next.x, next.y, next.width, next.height)
         );
-        if let Msg::ToggleCalendar(owner) = prior.message {
+        if let Msg::TogglePopout(owner) = prior.message {
             assert_eq!(prior, next);
             assert_eq!(owner, old.module_id(5));
             continue;
@@ -337,7 +337,7 @@ fn calendar_buttons_belong_to_the_presented_clock_and_have_distinct_ids() {
     let mut panel = PreviewDriver::new(model, 1600, 30, 1.25, false).unwrap();
     let (_, parent) = panel.scene_and_targets();
     let toggle = parent.last().unwrap();
-    assert_eq!(toggle.message, Msg::ToggleCalendar(clock));
+    assert_eq!(toggle.message, Msg::TogglePopout(clock));
     assert!(toggle.x > 1066 && toggle.width > 0);
     assert_eq!(parent[0].indicator, u64::MAX);
     assert_eq!(parent[0].action, u64::MAX - 1);
@@ -389,7 +389,7 @@ fn calendar_buttons_belong_to_the_presented_clock_and_have_distinct_ids() {
     assert!(popup.scene_and_targets().1.is_empty());
     popup.apply(Msg::ReplaceConfiguration(open.config));
     let successor = popup.model().module_id(5);
-    popup.apply(Msg::ToggleCalendar(successor));
+    popup.apply(Msg::TogglePopout(successor));
     let month = popup.model().month;
     for button in buttons {
         assert!(popup.apply(button.message).is_empty());
@@ -414,11 +414,11 @@ fn clipped_buttons_cannot_steal_a_neighbouring_clocks_binding() {
     assert_eq!(targets.len(), 2);
     assert_eq!(
         targets[0].message,
-        Msg::ToggleCalendar(driver.model().module_id(1))
+        Msg::TogglePopout(driver.model().module_id(1))
     );
     assert_eq!(
         targets[1].message,
-        Msg::ToggleCalendar(driver.model().module_id(0))
+        Msg::TogglePopout(driver.model().module_id(0))
     );
     assert_ne!(targets[0].indicator, targets[1].indicator);
     assert!(targets[0].x as u32 + targets[0].width <= 100);

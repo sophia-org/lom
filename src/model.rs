@@ -2,7 +2,7 @@
 
 use crate::config::{PanelConfig, Theme};
 use chrono::{DateTime, FixedOffset, NaiveDate};
-use sophia_service_client::protocol::{BatteryFacts, SystemFacts};
+use sophia_service_client::protocol::{BatteryFacts, SystemFacts, VolumeFacts};
 use std::collections::BTreeMap;
 
 /// A module slot together with its replacement generation.
@@ -46,6 +46,15 @@ pub struct WorkspaceSnapshot {
     pub entries: Vec<Workspace>,
 }
 
+/// The sound as last observed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Volume {
+    /// Names this observation's devices in a requested change.
+    pub target: u64,
+    /// Levels, devices and what may be changed.
+    pub facts: VolumeFacts,
+}
+
 /// Single-owner application state.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Model {
@@ -67,6 +76,8 @@ pub struct Model {
     pub system: Option<SystemFacts>,
     /// The host's battery, under the same rule.
     pub battery: Option<BatteryFacts>,
+    /// The host's sound, under the same rule.
+    pub volume: Option<Volume>,
     /// Local calendar/popout intent; this is not native visibility.
     pub popout: Option<ModuleId>,
     /// Calendar month, always its first day.
@@ -97,6 +108,7 @@ impl Model {
             workspaces: WorkspaceSnapshot::default(),
             system: None,
             battery: None,
+            volume: None,
             popout: None,
             fixture_values: BTreeMap::new(),
             fixture: false,

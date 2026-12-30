@@ -82,6 +82,8 @@ pub enum ModuleKind {
     Battery,
     /// System observation, fixture-backed.
     SysInfo,
+    /// Sound level, with a popout to change it.
+    Volume,
     /// Status items, fixture-backed.
     Tray,
 }
@@ -97,6 +99,7 @@ impl ModuleKind {
             Self::Battery => "battery",
             Self::SysInfo => "sys-info",
             Self::Tray => "tray",
+            Self::Volume => "volume",
         }
     }
 
@@ -109,6 +112,7 @@ impl ModuleKind {
             Self::Battery,
             Self::SysInfo,
             Self::Tray,
+            Self::Volume,
         ]
         .into_iter()
         .find(|kind| kind.name() == value)

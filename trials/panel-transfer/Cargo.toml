@@ -6,10 +6,10 @@ rust-version = "1.96.1"
 publish = false
 
 [dependencies]
-sophia-9p-client = {git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "7c9ef006148252ce7d227120bf42369c1c7efd0e"}
-sophia-shell-protocol = {git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "7c9ef006148252ce7d227120bf42369c1c7efd0e"}
+sophia-9p-client = {git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "7cf9e10c0619688570d3365f5faabd3dadb4cc37"}
+sophia-shell-protocol = {git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "7cf9e10c0619688570d3365f5faabd3dadb4cc37"}
 rustix = {version="1.1", features=["event"]}
-sophia-pixel-transfer = {git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "7c9ef006148252ce7d227120bf42369c1c7efd0e"}
+sophia-pixel-transfer = {git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "7cf9e10c0619688570d3365f5faabd3dadb4cc37"}
 
 [workspace]
 

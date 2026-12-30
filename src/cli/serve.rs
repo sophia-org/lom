@@ -366,10 +366,12 @@ fn serve<R: ContentRenderer>(
     // Holding a reader connection makes the provider sample, so only a panel
     // that shows the figures opens one.
     let services = std::env::var_os("SOPHIA_SERVICE_9P_SOCKET").filter(|_| {
-        config
-            .modules
-            .iter()
-            .any(|module| matches!(module.kind, ModuleKind::SysInfo | ModuleKind::Battery))
+        config.modules.iter().any(|module| {
+            matches!(
+                module.kind,
+                ModuleKind::SysInfo | ModuleKind::Battery | ModuleKind::Volume
+            )
+        })
     });
     let mut service = ShellService::new_until_stopped(
         connection,

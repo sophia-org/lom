@@ -292,7 +292,11 @@ fn parse_module(source: &str, node: &KdlNode, region: Region) -> Result<ModuleCo
                 }
             }
             (
-                ModuleKind::Battery | ModuleKind::Focused | ModuleKind::SysInfo | ModuleKind::Tray,
+                ModuleKind::Battery
+                | ModuleKind::Focused
+                | ModuleKind::SysInfo
+                | ModuleKind::Tray
+                | ModuleKind::Volume,
                 "visible-when",
             ) => {
                 if string(source, child)? != "available" {

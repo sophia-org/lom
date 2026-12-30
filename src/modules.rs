@@ -5,7 +5,7 @@ use crate::{
     model::{Model, Workspace},
 };
 use chrono::{Datelike, Days, NaiveDate};
-use sophia_service_client::protocol::{BatteryFacts, BatteryFlow, SystemFacts, Usage};
+use sophia_service_client::protocol::{BatteryFacts, BatteryFlow, SystemFacts, Usage, VolumeFacts};
 
 /// Return name-sorted workspace entries after this module's filtering.
 pub fn workspaces<'a>(model: &'a Model, config: &ModuleConfig) -> Vec<(&'a Workspace, String)> {
@@ -84,6 +84,17 @@ pub fn battery(facts: &BatteryFacts) -> Option<String> {
     Some(parts.into_iter().flatten().collect::<Vec<_>>().join(" "))
 }
 
+/// The speakers' level as text; `None` without a default output.
+pub fn volume(facts: &VolumeFacts) -> Option<String> {
+    let output = &facts.output;
+    output.default?;
+    Some(match (output.muted, output.level_permille) {
+        (Some(true), _) => "muted VOL".into(),
+        (_, Some(level)) => format!("{:>2}% VOL", (level + 5) / 10),
+        (_, None) => "VOL".into(),
+    })
+}
+
 /// Six Monday-first calendar rows; adjacent-month dates are retained for layout.
 pub fn calendar(month: NaiveDate) -> Vec<Option<NaiveDate>> {
     let first = month.with_day(1).expect("first day exists");
@@ -116,4 +127,5 @@ pub fn same_panel_pixels(left: &Model, right: &Model) -> bool {
 }
 
 mod panel_changes;
+pub(crate) mod volume_popout;
 pub(crate) use panel_changes::{PanelChanges, panel_changes};

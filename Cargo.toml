@@ -75,12 +75,12 @@ wgpu = { version = "28.0", default-features = false, features = ["vulkan", "wgsl
 imaging_vello_cpu = "0.0.1"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 # A single signed SDK supplies session readiness, image custody and the panel carrier.
-sophia-shell-protocol = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "7c9ef006148252ce7d227120bf42369c1c7efd0e" }
-sophia-shell-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "7c9ef006148252ce7d227120bf42369c1c7efd0e" }
-sophia-service-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "7c9ef006148252ce7d227120bf42369c1c7efd0e" }
-sophia-launch-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "7c9ef006148252ce7d227120bf42369c1c7efd0e" }
-sophia-9p-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "7c9ef006148252ce7d227120bf42369c1c7efd0e" }
-sophia-image-producer = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "7c9ef006148252ce7d227120bf42369c1c7efd0e" }
+sophia-shell-protocol = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "7cf9e10c0619688570d3365f5faabd3dadb4cc37" }
+sophia-shell-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "7cf9e10c0619688570d3365f5faabd3dadb4cc37" }
+sophia-service-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "7cf9e10c0619688570d3365f5faabd3dadb4cc37" }
+sophia-launch-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "7cf9e10c0619688570d3365f5faabd3dadb4cc37" }
+sophia-9p-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "7cf9e10c0619688570d3365f5faabd3dadb4cc37" }
+sophia-image-producer = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "7cf9e10c0619688570d3365f5faabd3dadb4cc37" }
 
 [dev-dependencies]
 masonry_testing = { git = "https://github.com/linebender/xilem", rev = "b81d8d7a631849def6eeab282561439b963862e5", default-features = false }

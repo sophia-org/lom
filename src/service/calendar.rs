@@ -1,6 +1,8 @@
-//! One dependent allocation per panel. Only Presented installs a clickable calendar.
+//! One dependent allocation per panel, for the calendar or the volume popout.
+//! Only Presented installs a clickable popout.
 use super::*;
-use crate::update::{Msg, update};
+use crate::config::ModuleKind;
+use crate::update::{Effect, Msg, update};
 
 #[derive(Default)]
 pub(super) struct Calendar {
@@ -29,7 +31,17 @@ impl Calendar {
 }
 
 pub(super) fn is_control(msg: &Msg) -> bool {
-    matches!(msg, Msg::CalendarStep(..) | Msg::Dismiss(_))
+    matches!(
+        msg,
+        Msg::CalendarStep(..) | Msg::ChangeVolume(..) | Msg::Dismiss(_)
+    )
+}
+
+fn popout_targets(model: &Model, owner: crate::model::ModuleId) -> usize {
+    match model.config.modules[owner.index].kind {
+        ModuleKind::Volume => crate::modules::volume_popout::MAX_TARGETS,
+        _ => 3,
+    }
 }
 
 impl Panel {
@@ -134,6 +146,7 @@ impl<R: ContentRenderer> ShellService<R> {
     ) -> Result<(), String> {
         let panel = &self.panels[index];
         let (parent_presentation_epoch, anchor_parent_rect) = open.unwrap_or_default();
+        let (width, height) = crate::ui::popout_size(&panel.model);
         let request = ContentAllocationRequest {
             grant: self.limits.grant,
             output: panel.output.output,
@@ -152,8 +165,8 @@ impl<R: ContentRenderer> ShellService<R> {
                 .unwrap_or_default(),
             parent_presentation_epoch,
             anchor_parent_rect,
-            desired_width: if open.is_some() { 340 } else { 0 },
-            desired_height: if open.is_some() { 280 } else { 0 },
+            desired_width: if open.is_some() { width } else { 0 },
+            desired_height: if open.is_some() { height } else { 0 },
             margins: if open.is_some() {
                 margins([self.config.popup_gap as i32; 4])?
             } else {
@@ -244,7 +257,7 @@ impl<R: ContentRenderer> ShellService<R> {
             return Ok(false);
         };
         match target.message {
-            Msg::ToggleCalendar(owner)
+            Msg::TogglePopout(owner)
                 if action.allocation == panel.allocation.allocation
                     && panel.calendar.pending.is_none()
                     && panel.model.owns(owner) =>
@@ -259,7 +272,8 @@ impl<R: ContentRenderer> ShellService<R> {
                         || self.limits.max_popouts_per_output == 0
                         || self.limits.max_candidate_surfaces < 2
                         || self.limits.max_candidate_placements < 2
-                        || shown.targets.len() + 3 > self.limits.max_candidate_targets as usize
+                        || shown.targets.len() + popout_targets(&panel.model, owner)
+                            > self.limits.max_candidate_targets as usize
                     {
                         return Ok(false);
                     }
@@ -270,7 +284,7 @@ impl<R: ContentRenderer> ShellService<R> {
                         height: target.height,
                     };
                     let epoch = shown.presentation_epoch;
-                    update(&mut panel.model, Msg::ToggleCalendar(owner));
+                    update(&mut panel.model, Msg::TogglePopout(owner));
                     self.calendar_request(index, Some((epoch, anchor)))?;
                 }
             }
@@ -281,6 +295,20 @@ impl<R: ContentRenderer> ShellService<R> {
             {
                 update(&mut panel.model, target.message.clone());
                 panel.dirty = true;
+            }
+            Msg::ChangeVolume(owner, ..)
+                if on_calendar
+                    && shown.model.popout == Some(owner)
+                    && panel.model.popout == Some(owner) =>
+            {
+                for effect in update(&mut panel.model, target.message.clone()) {
+                    if let (Effect::ChangeVolume(target, action), Some(reader)) =
+                        (effect, &mut self.system)
+                    {
+                        reader.change_volume(target, action);
+                        self.progressed = true;
+                    }
+                }
             }
             _ => return Ok(false),
         }
