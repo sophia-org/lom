@@ -1,4 +1,4 @@
-//! One dependent allocation per panel, for the calendar or the volume popout.
+//! One dependent allocation per panel, for whichever popout is open.
 //! Only Presented installs a clickable popout.
 use super::*;
 use crate::config::ModuleKind;
@@ -39,7 +39,9 @@ pub(super) fn is_control(msg: &Msg) -> bool {
 
 fn popout_targets(model: &Model, owner: crate::model::ModuleId) -> usize {
     match model.config.modules[owner.index].kind {
-        ModuleKind::Volume => crate::modules::volume_popout::MAX_TARGETS,
+        ModuleKind::Volume | ModuleKind::ControlCenter => {
+            crate::modules::volume_popout::MAX_TARGETS
+        }
         _ => 3,
     }
 }

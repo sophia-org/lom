@@ -28,7 +28,7 @@ pub enum Msg {
     Battery(Option<BatteryFacts>),
     /// The same for the host's sound.
     Volume(Option<Volume>),
-    /// Toggle the popout of a clock or volume module.
+    /// Toggle the popout of a clock, volume or control center module.
     TogglePopout(ModuleId),
     /// Change the sound that the popout showed, named by its target generation.
     ChangeVolume(ModuleId, u64, Action),
@@ -128,11 +128,16 @@ pub fn update(model: &mut Model, message: Msg) -> Vec<Effect> {
             Vec::new()
         }
         Msg::Battery(facts) => {
+            let rows = control_center_rows(model);
             model.battery = facts;
-            Vec::new()
+            close_resized(model, rows)
         }
         Msg::Volume(volume) => {
+            let rows = control_center_rows(model);
             model.volume = volume;
+            if rows.is_some() {
+                return close_resized(model, rows);
+            }
             match model.popout {
                 Some(id) if model.volume.is_none() && is_kind(model, id, ModuleKind::Volume) => {
                     close(model)
@@ -149,6 +154,7 @@ pub fn update(model: &mut Model, message: Msg) -> Vec<Effect> {
         }
         Msg::TogglePopout(id)
             if is_kind(model, id, ModuleKind::Clock)
+                || is_kind(model, id, ModuleKind::ControlCenter)
                 || (is_kind(model, id, ModuleKind::Volume) && model.volume.is_some()) =>
         {
             if model.popout == Some(id) {
@@ -208,6 +214,19 @@ pub fn update(model: &mut Model, message: Msg) -> Vec<Effect> {
 }
 fn is_kind(model: &Model, id: ModuleId, kind: ModuleKind) -> bool {
     model.owns(id) && model.config.modules[id.index].kind == kind
+}
+/// The row count of an open control center.
+fn control_center_rows(model: &Model) -> Option<usize> {
+    let id = model.popout?;
+    is_kind(model, id, ModuleKind::ControlCenter)
+        .then(|| crate::modules::control_center::rows(id, model).len())
+}
+/// An open popout keeps its size, so one whose rows no longer fit it closes.
+fn close_resized(model: &mut Model, before: Option<usize>) -> Vec<Effect> {
+    if control_center_rows(model) == before {
+        return Vec::new();
+    }
+    close(model)
 }
 fn close(model: &mut Model) -> Vec<Effect> {
     model

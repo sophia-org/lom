@@ -185,6 +185,7 @@ pub fn same_panel_pixels(left: &Model, right: &Model) -> bool {
     panel_changes::panel_changes(left, right) == panel_changes::PanelChanges::Unchanged
 }
 
+pub(crate) mod control_center;
 mod panel_changes;
 pub(crate) mod volume_popout;
 pub(crate) use panel_changes::{PanelChanges, panel_changes};

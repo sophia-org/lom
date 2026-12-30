@@ -344,9 +344,11 @@ fn button_meanings(model: &Model, calendar: bool) -> Vec<(Msg, u64, u64, u64)> {
                             }),
                     );
                 }
-                kind if kind == crate::config::ModuleKind::Clock
-                    || (kind == crate::config::ModuleKind::Volume
-                        && super::views::volume_button(model).is_some()) =>
+                kind if matches!(
+                    kind,
+                    crate::config::ModuleKind::Clock | crate::config::ModuleKind::ControlCenter
+                ) || (kind == crate::config::ModuleKind::Volume
+                    && super::views::volume_button(model).is_some()) =>
                 {
                     let owner = model.module_id(index);
                     let id = toggles.next().expect("bounded indicator and module lists");

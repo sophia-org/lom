@@ -36,10 +36,19 @@ pub(crate) struct Cell {
 /// shortcut: a level is set by clicking one of its steps, because Sophia reports
 /// clicks to a shell but no drag; replace the steps when it reports positions.
 pub(crate) fn rows(owner: ModuleId, volume: &Volume) -> Vec<Vec<Cell>> {
+    build(owner, volume, true)
+}
+
+/// Levels and mutes alone, for a popout that has its own close button.
+pub(crate) fn levels(owner: ModuleId, volume: &Volume) -> Vec<Vec<Cell>> {
+    build(owner, volume, false)
+}
+
+fn build(owner: ModuleId, volume: &Volume, whole: bool) -> Vec<Vec<Cell>> {
     let facts = &volume.facts;
     // With one default for both directions, one list chooses it.
     let listed = |endpoint: &Endpoint, linked: bool| {
-        endpoint.can_set_default && endpoint.devices.len() > 1 && !linked
+        whole && endpoint.can_set_default && endpoint.devices.len() > 1 && !linked
     };
     let sides = [
         ("Speakers", Direction::Output, &facts.output, false),
@@ -93,11 +102,12 @@ pub(crate) fn rows(owner: ModuleId, volume: &Volume) -> Vec<Vec<Cell>> {
                 .flatten(),
         });
         // Only the first heading closes the popout.
+        let closes = whole && rows.is_empty();
         heading.push(Cell {
-            text: if rows.is_empty() { "×" } else { "" }.into(),
+            text: if closes { "×" } else { "" }.into(),
             width: 32,
             fill: Fill::Plain,
-            message: rows.is_empty().then_some(Msg::Dismiss(owner)),
+            message: closes.then_some(Msg::Dismiss(owner)),
         });
         rows.push(heading);
         if let Some(level) = level {

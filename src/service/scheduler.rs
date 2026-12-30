@@ -301,6 +301,9 @@ pub(super) fn observe_clock(model: &mut Model, now: DateTime<FixedOffset>) -> bo
                         && (model.time.date_naive() != now.date_naive()
                             || model.time.format(&module.format_popup).to_string()
                                 != now.format(&module.format_popup).to_string())))
+                || (module.kind == ModuleKind::ControlCenter
+                    && model.popout == Some(model.module_id(index))
+                    && model.time.date_naive() != now.date_naive())
         });
     model.time = now;
     changed

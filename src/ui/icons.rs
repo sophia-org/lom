@@ -19,3 +19,5 @@ pub(crate) const MUTED: char = '\u{e00a}';
 pub(crate) const QUIET: char = '\u{e00b}';
 /// Sound at half or above.
 pub(crate) const LOUD: char = '\u{e00c}';
+/// The control center.
+pub(crate) const CONTROLS: char = '\u{e00d}';

@@ -3,7 +3,7 @@
 //! Containment comes from the groups' fixed clipping portals. Text-shape and
 //! label restrictions are conservative policy, not proof of resolved layout;
 //! future sub-group or target reuse must compare actual layout output.
-use super::{battery, system, volume, workspace_colors, workspaces};
+use super::{battery, control_center, system, volume, workspace_colors, workspaces};
 use crate::{
     config::{ModuleKind, Region},
     model::{Model, Workspace},
@@ -147,6 +147,16 @@ pub(crate) fn panel_changes(left: &Model, right: &Model) -> PanelChanges {
                     return PanelChanges::Full;
                 }
                 true
+            }
+            // Its button never changes. Its open popout is redrawn whole.
+            ModuleKind::ControlCenter => {
+                let owner = left.module_id(index);
+                if left.popout == Some(owner)
+                    && control_center::rows(owner, left) != control_center::rows(owner, right)
+                {
+                    return PanelChanges::Full;
+                }
+                false
             }
             ModuleKind::Label | ModuleKind::Focused | ModuleKind::Tray => false,
         };

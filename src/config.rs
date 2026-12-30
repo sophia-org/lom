@@ -86,6 +86,8 @@ pub enum ModuleKind {
     Volume,
     /// Status items, fixture-backed.
     Tray,
+    /// A button for the control center popout.
+    ControlCenter,
 }
 
 impl ModuleKind {
@@ -100,6 +102,7 @@ impl ModuleKind {
             Self::SysInfo => "sys-info",
             Self::Tray => "tray",
             Self::Volume => "volume",
+            Self::ControlCenter => "control-center",
         }
     }
 
@@ -113,6 +116,7 @@ impl ModuleKind {
             Self::SysInfo,
             Self::Tray,
             Self::Volume,
+            Self::ControlCenter,
         ]
         .into_iter()
         .find(|kind| kind.name() == value)

@@ -64,6 +64,7 @@ panel "main" {
 | `sys_info` | `sys-info` | CPU, memory and swap use from Sophia's [`system` service](https://github.com/sophia-org/sophia/blob/master/docs/sophia-service-files.md) |
 | `battery` | `battery` | Charge, power state and time left from Sophia's [`battery` service](https://github.com/sophia-org/sophia/blob/master/docs/sophia-service-files.md) |
 | `volume` | `volume` | Speaker level from Sophia's [`volume` service](https://github.com/sophia-org/sophia/blob/master/docs/sophia-service-files.md), with a popout to change it |
+| none | `control-center` | A button for one popout with system use, battery, sound and a calendar |
 | `focused`, `tray` | `focused`, `tray` | Text presentations from explicit fixtures only |
 
 `sys-info` needs `services "system"` on this shell component in Sophia's
@@ -83,6 +84,14 @@ in steps of 5%, or of 10% when there are more than six devices to list. The
 popout also mutes and chooses the default devices. It offers only what the host
 allows, and shows a change once Sophia reports it. Without the action grant the
 controls still appear, but a click does nothing.
+
+`control-center` takes no settings. Its button reads `MENU`, or shows an icon. The
+popout has the date, system use, battery, sound levels with mute, and a calendar.
+Grant the same services as for the separate modules: `services "system" "battery"
+"volume"`, and `service-actions "volume"` to change the sound. Those modules need
+not be on the panel. A missing battery is left out, and other missing parts say
+that they are unavailable. Choose devices in the `volume` popout. If a part appears
+or goes away while the popout is open, it closes, because its size is fixed.
 
 With `icons #true` on the panel, these three modules show an icon first and leave
 the words out: `sys-info` has one for each figure, `battery` shows its level in

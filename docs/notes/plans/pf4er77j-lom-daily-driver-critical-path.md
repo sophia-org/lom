@@ -407,12 +407,16 @@ Minimal appearance/configuration parity remain parallel scopes. Each provider
 needs its own authority and bounded lifecycle. They must not expand the
 critical-path contract or turn fixture values into purported live data.
 
-### Interface steps: t015 and t024 through t026
+### Interface steps: t015 and t024 through t029
 
 Mason accepted these steps on 2026-12-30, with working modules ahead of looks.
 They follow a comparison of Lom's documentation with ironbar `e2910c7`. The
 accepted order is t011 with shortened text, the `network` module (Sophia t110),
 t014, t013 with basic icons, the rest of t015, then t024, t025 and t026.
+
+Mason added t027 through t029 later that day, after a look at Noctalia
+`1da7c408f`. They take its ideas and none of its code. t027 follows `network`,
+then t028 and t029. Waiting tasks join as Sophia allows them.
 
 t011 waits for Sophia t043. Its contract allows an application's class and never
 a window title, no profile setting grants it, and the running Session does not
@@ -425,7 +429,12 @@ configuration file at login, so a file that an editor replaces is not seen.
 | t024 | Hover and pressed styles, tooltips, wheel steps, and dragging a slider | Each works from real pointer events in a guest session, and stops cleanly when the pointer leaves or the popout closes |
 | t025 | Buttons, labels, sliders and popouts that a user writes in KDL | An example file builds one of each, and an action outside the grant is refused |
 | t026 | Show and hide animations, and bar auto-hide | The extra redraw cost is measured and accepted, and an idle bar draws nothing |
+| t027 | A control center: one popout with volume, network, battery, system use and the calendar | A button opens it, each part shows live facts or says that it has none, except a missing battery, which is left out, its controls work in a guest session, and it fits every allowed output size |
+| t028 | A session menu: lock, log out, restart and shut down | Only actions Sophia grants are offered, each destructive one asks first, and a refusal is shown |
+| t029 | A short overlay when the volume changes | It appears for a change made anywhere, leaves by itself, takes no input, and never appears during a lock |
 
+- t028 needs session actions granted to a bar, and t029 needs a surface that opens
+  without a click. Check the current shell contract for both before any design.
 - Themes and settings stay in KDL. CSS is out of scope.
 - No click, scroll or timer runs a shell command. A custom control uses an action
   that Sophia already grants.
@@ -438,8 +447,38 @@ configuration file at login, so a file that an editor replaces is not seen.
   a bar, so a font other than the bundled one needs a grant from Sophia first.
 - t024 begins by recording which pointer events Sophia gives a bar on each
   platform. A missing event is a Sophia contract change, agreed there first.
+- t027 progress, 2026-12-30: built with system use, battery, sound and the
+  calendar, tested without a session, with a reviewed snapshot. `network` joins
+  when its service exists. The guest session run is still open. Device choice
+  stays in the volume popout, because Sophia allows 64 click targets for the
+  panel and its popout together, and long lists would not fit a small screen.
 - A different bar for each screen needs a stable output name from Sophia. No task
   covers it yet.
+
+#### What the comparisons set aside
+
+From ironbar `e2910c7`:
+
+| Feature | Decision |
+| --- | --- |
+| CSS, JSON, YAML, TOML and Corn | Out. Configuration and themes are KDL v2 |
+| Scripts, `show_if` commands and shell commands on a click | Out. A bar must not run arbitrary programs |
+| Icon themes and image files | Later. The built-in icon font needs no file access |
+| Media | Later, on Linux and FreeBSD. macOS does not tell ordinary programs what others play |
+| Bluetooth, brightness, keyboard layout, notifications | Later. Each needs a Sophia service first |
+
+From Noctalia `1da7c408f`, by reading its documentation and source layout, not by
+running it:
+
+| Feature | Decision |
+| --- | --- |
+| Control center, session menu, volume overlay | Accepted as t027, t028 and t029 |
+| Brightness overlay | After a brightness service |
+| Launcher calculator, emoji and window search | After the launcher work in t020. Window search needs Sophia |
+| Notifications with history; microphone and camera in use | Wanted, each after a new Sophia service |
+| Light and dark colour themes; a settings window | Later. The window needs t014 |
+| Dock, clipboard history | Undecided. Both need more access from Sophia |
+| Weather, wallpaper, desktop widgets, plugins, scripts | Out. They need network access or run code inside the bar |
 
 ### t016 through t018
 

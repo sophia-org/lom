@@ -369,7 +369,10 @@ fn serve<R: ContentRenderer>(
         config.modules.iter().any(|module| {
             matches!(
                 module.kind,
-                ModuleKind::SysInfo | ModuleKind::Battery | ModuleKind::Volume
+                ModuleKind::SysInfo
+                    | ModuleKind::Battery
+                    | ModuleKind::Volume
+                    | ModuleKind::ControlCenter
             )
         })
     });
