@@ -30,7 +30,7 @@ data, not an admitted shell or proof of the GPU path.
 | Labels and workspaces | Actual views plus revision-6 indicator intake, naming, filtering, ordering and state styling |
 | Clock/calendar | Clock targets, anchored allocation, previous and next month, week numbers and dismissal tested over a scripted 9P connection. Native acceptance pending |
 | System info, battery | Live text from Sophia's `system` and `battery` services, if granted |
-| Volume | Live level from Sophia's `volume` service, if granted. A popout sets levels and mute and chooses devices. No drag: Sophia reports only clicks to a shell. Clicked in a guest with simulated sound; not yet checked on a real desktop |
+| Volume | Live level from Sophia's `volume` service, if granted. A popout sets levels and mute and chooses devices. No drag: Sophia reports only clicks to a shell. Clicked in a guest with simulated sound, and its provider checked on a real Linux sound card; not yet used on a real desktop |
 | Focused title, tray | Fixture-backed text presentations only; authorized integrations and full features pending |
 | Xilem/Masonry host | Windowless construction, rebuild, paint and teardown tested |
 | GPU preview | Vello/Vulkan command implemented and compiled; GPU execution not yet accepted |
