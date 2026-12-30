@@ -51,7 +51,7 @@ panel "main" {
 | `height` | `height 24` | Logical thickness, 1–512; default 42 |
 | margin object | `margin TOP RIGHT BOTTOM LEFT` | Signed logical values −512…512; default zero |
 | `popup_gap` | `popup-gap 5` | Desired logical gap, 0–512; default 5 |
-| icons | `icons #true` | Built-in icons in place of the words CPU, RAM, SWAP, BAT and VOL; default false |
+| icons | `icons #true` | Built-in icons in place of the words CPU, RAM, SWAP, BAT, VOL and NET; default false |
 | module arrays | `start`, `center`, `end` blocks | Ordered named module nodes; default empty |
 | label content | `label "id" { text "..."; }` | Plain UTF-8; no Pango markup or dynamic script |
 | `truncate` | `truncate "end" 30` | On `label`, `focused` and `workspaces`: at most 1–256 characters, with `…` for the `start`, `middle` or `end`; default is no limit |
@@ -64,7 +64,8 @@ panel "main" {
 | `sys_info` | `sys-info` | CPU, memory and swap use from Sophia's [`system` service](https://github.com/sophia-org/sophia/blob/master/docs/sophia-service-files.md) |
 | `battery` | `battery` | Charge, power state and time left from Sophia's [`battery` service](https://github.com/sophia-org/sophia/blob/master/docs/sophia-service-files.md) |
 | `volume` | `volume` | Speaker level from Sophia's [`volume` service](https://github.com/sophia-org/sophia/blob/master/docs/sophia-service-files.md), with a popout to change it |
-| none | `control-center` | A button for one popout with system use, battery, sound and a calendar |
+| none | `network` | Main connection and its speed from Sophia's [`network` service](https://github.com/sophia-org/sophia/blob/master/docs/sophia-service-files.md) |
+| none | `control-center` | A button for one popout with system use, network, battery, sound and a calendar |
 | `focused`, `tray` | `focused`, `tray` | Text presentations from explicit fixtures only |
 
 `sys-info` needs `services "system"` on this shell component in Sophia's
@@ -85,18 +86,26 @@ popout also mutes and chooses the default devices. It offers only what the host
 allows, and shows a change once Sophia reports it. Without the action grant the
 controls still appear, but a click does nothing.
 
+`network` reads `wifi NET ↓  1MB/s ↑ 38kB/s`, `wired NET`, or `NET` when the host
+cannot tell the kind, as with Wi-Fi 7 on Linux. `offline NET` means that no running
+interface leads out of this computer. Being connected does not prove that the
+internet can be reached. A speed that is not known yet is left out. **Sophia cannot
+grant this service yet**: `services "network"` is refused until its part is built,
+so for now the module shows `network unavailable`.
+
 `control-center` takes no settings. Its button reads `MENU`, or shows an icon. The
-popout has the date, system use, battery, sound levels with mute, and a calendar.
+popout has the date, system use, network, battery, sound levels with mute, and a
+calendar.
 Grant the same services as for the separate modules: `services "system" "battery"
 "volume"`, and `service-actions "volume"` to change the sound. Those modules need
 not be on the panel. A missing battery is left out, and other missing parts say
 that they are unavailable. Choose devices in the `volume` popout. If a part appears
 or goes away while the popout is open, it closes, because its size is fixed.
 
-With `icons #true` on the panel, these three modules show an icon first and leave
+With `icons #true` on the panel, these four modules show an icon first and leave
 the words out: `sys-info` has one for each figure, `battery` shows its level in
-quarters and whether it is charging or plugged in, and `volume` shows muted, quiet
-or loud. If the host does not report a charge, no battery level is drawn. Lom draws
+quarters and whether it is charging or plugged in, `volume` shows muted, quiet or
+loud, and `network` shows wired, Wi-Fi, connected or not connected. If the host does not report a charge, no battery level is drawn. Lom draws
 the icons itself from a small font built into the program, so it reads no icon
 theme or image file. An icon takes the module's text colour and size. The popouts
 still use words.
@@ -194,7 +203,7 @@ output with no indicators. Workspace arguments are positive indicator ID,
 positive output ID and name. Optional child fields are `active`, `visible`,
 `urgent` and positive `action`; no action means no activation control. IDs are
 unique and entries are bounded to 256. `value` supplies plain text to a configured
-focused/battery/sys-info/tray instance; unknown or duplicate names fail.
+focused/battery/network/sys-info/tray/volume instance; unknown or duplicate names fail.
 Missing data is shown as unavailable unless `visible-when "available"` requests
 hiding. Workspace and time fixture observations use the same reducer as other
 observations; the model carries an explicit fixture marker.

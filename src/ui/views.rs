@@ -239,6 +239,9 @@ pub fn panel_view(model: &Model, width: f64, height: f64) -> impl WidgetView<UiS
                             } else if config.kind == ModuleKind::Battery {
                                 let facts = model.battery.as_ref();
                                 facts.and_then(|facts| modules::battery(facts, model.config.icons))
+                            } else if config.kind == ModuleKind::Network {
+                                let facts = model.network.as_ref();
+                                facts.map(|facts| modules::network(facts, model.config.icons))
                             } else if config.kind == ModuleKind::Volume {
                                 volume_button(model)
                             } else {

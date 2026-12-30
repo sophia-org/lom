@@ -7,8 +7,8 @@ use crate::{
     update::{Effect, update},
 };
 use sophia_service_client::protocol::{
-    Action, BatteryFacts, Change, Device, Direction, Endpoint, SystemFacts, VOLUME_DEVICES,
-    VolumeFacts,
+    Action, BatteryFacts, Change, Connection, Device, Direction, Endpoint, NetworkFacts,
+    SystemFacts, VOLUME_DEVICES, VolumeFacts,
 };
 
 fn endpoint() -> Endpoint {
@@ -53,6 +53,12 @@ fn open() -> (Model, ModuleId) {
         ..SystemFacts::default()
     };
     update(&mut model, Msg::System(Some(system)));
+    let network = NetworkFacts {
+        connection: Connection::Wifi,
+        received_bytes_per_second: Some(1_250_000),
+        sent_bytes_per_second: Some(38_000),
+    };
+    update(&mut model, Msg::Network(Some(network)));
     let battery = BatteryFacts {
         charge_permille: Some(620),
         ..BatteryFacts::default()
@@ -68,14 +74,14 @@ fn open() -> (Model, ModuleId) {
 fn it_fits_a_small_output_and_the_target_limit_with_every_device() {
     let (model, id) = open();
     let rows = rows(id, &model);
-    assert_eq!(rows.len(), 15);
+    assert_eq!(rows.len(), 16);
     for row in &rows {
         assert_eq!(row.iter().map(|cell| cell.width).sum::<u32>(), WIDTH);
     }
     let targets = rows.iter().flatten().filter(|cell| cell.message.is_some());
     assert_eq!(targets.count(), 45);
     const { assert!(45 <= MAX_TARGETS) };
-    assert_eq!(popout_size(&model), (340, 436));
+    assert_eq!(popout_size(&model), (340, 464));
 }
 
 #[test]
@@ -89,15 +95,15 @@ fn each_target_does_what_its_cell_shows_and_has_a_reviewable_snapshot() {
         .filter_map(|cell| cell.message)
         .collect();
     assert_eq!(expected[0], Msg::Dismiss(id));
-    let mut driver = PreviewDriver::new(model, 680, 872, 2.0, true).unwrap();
+    let mut driver = PreviewDriver::new(model, 680, 928, 2.0, true).unwrap();
     let (mut scene, targets) = driver.scene_and_targets();
     let shown: Vec<_> = targets.into_iter().map(|target| target.message).collect();
     assert_eq!(shown, expected);
 
-    let image = VelloCpuRenderer::new(680, 872)
-        .render_source(&mut scene.scene, 680, 872)
+    let image = VelloCpuRenderer::new(680, 928)
+        .render_source(&mut scene.scene, 680, 928)
         .unwrap();
-    let image = image::RgbaImage::from_raw(680, 872, image.data).unwrap();
+    let image = image::RgbaImage::from_raw(680, 928, image.data).unwrap();
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/tests/snapshots/control-center.png"
@@ -140,6 +146,8 @@ fn missing_facts_are_said_and_a_changed_height_closes_it() {
     };
     assert!(update(&mut model, Msg::System(None)).is_empty());
     assert!(texts(&model).contains(&"System use unavailable".into()));
+    assert!(update(&mut model, Msg::Network(None)).is_empty());
+    assert!(texts(&model).contains(&"Network unavailable".into()));
     assert_eq!(
         update(&mut model, Msg::Volume(None)),
         [Effect::WithdrawPopout(id)]

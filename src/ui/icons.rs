@@ -21,3 +21,11 @@ pub(crate) const QUIET: char = '\u{e00b}';
 pub(crate) const LOUD: char = '\u{e00c}';
 /// The control center.
 pub(crate) const CONTROLS: char = '\u{e00d}';
+/// Connected by wire.
+pub(crate) const WIRED: char = '\u{e00e}';
+/// Connected by Wi-Fi.
+pub(crate) const WIFI: char = '\u{e00f}';
+/// Connected in a way the host could not name.
+pub(crate) const CONNECTED: char = '\u{e010}';
+/// Not connected.
+pub(crate) const DISCONNECTED: char = '\u{e011}';

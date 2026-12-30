@@ -3,7 +3,7 @@
 //! Containment comes from the groups' fixed clipping portals. Text-shape and
 //! label restrictions are conservative policy, not proof of resolved layout;
 //! future sub-group or target reuse must compare actual layout output.
-use super::{battery, control_center, system, volume, workspace_colors, workspaces};
+use super::{battery, control_center, network, system, volume, workspace_colors, workspaces};
 use crate::{
     config::{ModuleKind, Region},
     model::{Model, Workspace},
@@ -31,6 +31,7 @@ pub(crate) fn panel_changes(left: &Model, right: &Model) -> PanelChanges {
         time: _,
         system: _,
         battery: _,
+        network: _,
         volume: _,
         popout,
         month,
@@ -115,7 +116,10 @@ pub(crate) fn panel_changes(left: &Model, right: &Model) -> PanelChanges {
                 }
                 true
             }
-            ModuleKind::SysInfo | ModuleKind::Battery | ModuleKind::Volume => {
+            ModuleKind::SysInfo
+            | ModuleKind::Battery
+            | ModuleKind::Volume
+            | ModuleKind::Network => {
                 // The popout shows more than the panel, and names its target.
                 if config.kind == ModuleKind::Volume
                     && left.popout == Some(left.module_id(index))
@@ -129,6 +133,9 @@ pub(crate) fn panel_changes(left: &Model, right: &Model) -> PanelChanges {
                     ModuleKind::Battery => {
                         let facts = model.battery.as_ref();
                         facts.and_then(|facts| battery(facts, icons))
+                    }
+                    ModuleKind::Network => {
+                        model.network.as_ref().map(|facts| network(facts, icons))
                     }
                     ModuleKind::Volume => {
                         model.volume.as_ref().and_then(|v| volume(&v.facts, icons))

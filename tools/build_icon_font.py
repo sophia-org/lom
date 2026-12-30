@@ -30,6 +30,13 @@ def wave(radius, w=2, steps=8):
     return edge(radius + w / 2, turn) + edge(radius - w / 2, turn[::-1])
 
 
+def arc(radius, w=2.4, steps=8):
+    """A quarter circle above the Wi-Fi dot, as a thick line."""
+    turn = [math.pi * 3 / 4 - math.pi / 2 * i / steps for i in range(steps + 1)]
+    edge = lambda r, a: [(12 + r * math.cos(t), 4 + r * math.sin(t)) for t in a]
+    return edge(radius + w / 2, turn) + edge(radius - w / 2, turn[::-1])
+
+
 def battery(quarters):
     level = [rect(4, 9, 4 + 13 * quarters / 4, 15)] if quarters else []
     return ring(1, 6, 20, 18) + [rect(20, 10, 23, 14)] + level
@@ -54,6 +61,13 @@ ICONS = [
     ("loud", [SPEAKER, wave(5), wave(9)]),
     ("controls", [rect(2, y - 1, 22, y + 1) for y in (5, 12, 19)]
         + [rect(x, y - 3, x + 4, y + 3) for x, y in ((14, 5), (5, 12), (12, 19))]),
+    ("wired", ring(8, 14, 16, 22) + ring(1, 2, 9, 9) + ring(15, 2, 23, 9)
+        + [rect(11, 11, 13, 14), rect(4, 10.5, 20, 12.5), rect(4, 9, 6, 11), rect(18, 9, 20, 11)]),
+    ("wifi", [rect(10.5, 2.5, 13.5, 5.5), arc(6), arc(11), arc(16)]),
+    ("connected", [[(2, 14.5), (2, 17.5), (15, 17.5), (15, 22), (22, 16), (15, 10), (15, 14.5)],
+        rect(2, 4, 22, 7)]),
+    ("disconnected", [[(3, 5), (10, 12), (3, 19), (5, 21), (12, 14), (19, 21), (21, 19), (14, 12),
+        (21, 5), (19, 3), (12, 10), (5, 3)]]),
 ]
 
 

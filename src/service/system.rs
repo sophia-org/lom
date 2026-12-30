@@ -6,7 +6,7 @@ use crate::update::{Msg, update};
 use sophia_9p_client::{pipeline::Pipeline, records::Fid};
 use sophia_service_client::{
     Error, Session,
-    protocol::{Action, BatteryFacts, Profile, State, SystemFacts},
+    protocol::{Action, BatteryFacts, NetworkFacts, Profile, State, SystemFacts},
 };
 
 /// What Sophia shows of the host now; `None` for each service it does not.
@@ -14,6 +14,7 @@ use sophia_service_client::{
 struct Facts {
     system: Option<SystemFacts>,
     battery: Option<BatteryFacts>,
+    network: Option<NetworkFacts>,
     volume: Option<Volume>,
 }
 
@@ -61,6 +62,10 @@ impl SystemReader {
             Some(State::Available(facts)) => Some(facts),
             _ => None,
         };
+        let network = match self.session.network().map(|network| network.state) {
+            Some(State::Available(facts)) => Some(facts),
+            _ => None,
+        };
         let volume = self
             .session
             .volume()
@@ -74,6 +79,7 @@ impl SystemReader {
         Ok(Facts {
             system,
             battery,
+            network,
             volume,
         })
     }
@@ -128,6 +134,7 @@ impl<R: ContentRenderer> ShellService<R> {
 fn observe(model: &mut Model, facts: &Facts) -> bool {
     if model.system == facts.system
         && model.battery == facts.battery
+        && model.network == facts.network
         && model.volume == facts.volume
     {
         return false;
@@ -135,6 +142,7 @@ fn observe(model: &mut Model, facts: &Facts) -> bool {
     let mut next = model.clone();
     update(&mut next, Msg::System(facts.system));
     update(&mut next, Msg::Battery(facts.battery));
+    update(&mut next, Msg::Network(facts.network));
     update(&mut next, Msg::Volume(facts.volume.clone()));
     let changed = !crate::modules::same_panel_pixels(model, &next);
     *model = next;

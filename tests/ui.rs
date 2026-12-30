@@ -534,3 +534,36 @@ fn borders_and_corners_keep_every_button_and_have_a_reviewable_snapshot() {
     assert_eq!(actions(&mut driver), expected);
     snapshot("frames", &raster(&mut driver));
 }
+
+#[test]
+fn each_connection_has_a_reviewable_snapshot() {
+    use sophia_service_client::protocol::{Connection::*, NetworkFacts};
+    let panel = |connection, speed, icons: bool| {
+        let config = lom::config::parse_config(&format!(
+            "version 1\npanel \"p\" {{ position \"top\"; height 24; icons #{icons}; \
+             start {{ network \"n\"; }}; }}"
+        ));
+        let theme = lom::config::parse_theme(support::THEME).unwrap();
+        let time = chrono::DateTime::UNIX_EPOCH.fixed_offset();
+        let mut model = lom::model::Model::new(config.unwrap(), theme, 1, time);
+        let facts = NetworkFacts {
+            connection,
+            received_bytes_per_second: speed,
+            sent_bytes_per_second: speed.map(|speed| speed / 50),
+        };
+        update(&mut model, Msg::Network(Some(facts)));
+        raster(&mut PreviewDriver::new(model, 1200, 48, 2.0, false).unwrap())
+    };
+    let rows = [
+        panel(Wired, Some(118_000_000), true),
+        panel(Wifi, Some(1_250_000), true),
+        panel(Other, None, true),
+        panel(Disconnected, None, true),
+        panel(Wifi, Some(1_250_000), false),
+    ];
+    let mut sheet = image::RgbaImage::new(1200, 240);
+    for (row, image) in rows.iter().enumerate() {
+        image::imageops::replace(&mut sheet, image, 0, row as i64 * 48);
+    }
+    snapshot("network", &sheet);
+}

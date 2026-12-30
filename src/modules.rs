@@ -6,7 +6,9 @@ use crate::{
     ui::icons,
 };
 use chrono::{Datelike, Days, NaiveDate};
-use sophia_service_client::protocol::{BatteryFacts, BatteryFlow, SystemFacts, Usage, VolumeFacts};
+use sophia_service_client::protocol::{
+    BatteryFacts, BatteryFlow, Connection, NetworkFacts, SystemFacts, Usage, VolumeFacts,
+};
 
 /// Keep at most `limit` characters, with an ellipsis for the part left out.
 // shortcut: counts code points, so a cut can split a combined character; use
@@ -127,6 +129,39 @@ pub fn battery(facts: &BatteryFacts, icons: bool) -> Option<String> {
     }
     let parts = [charge, Some("BAT".into()), state.map(Into::into), time];
     Some(parts.into_iter().flatten().collect::<Vec<_>>().join(" "))
+}
+
+/// The main connection as text. A speed the host does not know yet is left out,
+/// never shown as zero. A connection says nothing about the internet beyond it.
+pub fn network(facts: &NetworkFacts, icons: bool) -> String {
+    let (icon, name) = match facts.connection {
+        Connection::Disconnected => (icons::DISCONNECTED, "offline NET"),
+        Connection::Wired => (icons::WIRED, "wired NET"),
+        Connection::Wifi => (icons::WIFI, "wifi NET"),
+        Connection::Other => (icons::CONNECTED, "NET"),
+    };
+    let mut text = if icons { icon.into() } else { name.to_owned() };
+    for (arrow, speed) in [
+        ('↓', facts.received_bytes_per_second),
+        ('↑', facts.sent_bytes_per_second),
+    ] {
+        if let Some(speed) = speed {
+            text += &format!(" {arrow}{}", rate(speed));
+        }
+    }
+    text
+}
+
+/// Always seven characters, so that a changing speed moves nothing beside it.
+fn rate(bytes: u64) -> String {
+    let mut whole = bytes / 1000;
+    for unit in ["kB", "MB", "GB"] {
+        if whole < 1000 {
+            return format!("{whole:>3}{unit}/s");
+        }
+        whole /= 1000;
+    }
+    ">1TB/s".into()
 }
 
 /// The speakers' level as text; `None` without a default output.

@@ -455,8 +455,9 @@ configuration file at login, so a file that an editor replaces is not seen.
 - t024 begins by recording which pointer events Sophia gives a bar on each
   platform. A missing event is a Sophia contract change, agreed there first.
 - t027 progress, 2026-12-30: built with system use, battery, sound and the
-  calendar, tested without a session, with a reviewed snapshot. `network` joins
-  when its service exists. The guest session run is still open. Device choice
+  calendar, tested without a session, with a reviewed snapshot. `network`
+  has its line and its own module, tested without a session. Sophia cannot grant
+  that service until its stage 2, so neither has shown live figures. The guest session run is still open. Device choice
   stays in the volume popout, because Sophia allows 64 click targets for the
   panel and its popout together, and long lists would not fit a small screen.
 - A different bar for each screen needs a stable output name from Sophia. No task

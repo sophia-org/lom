@@ -313,7 +313,8 @@ fn parse_module(source: &str, node: &KdlNode, region: Region) -> Result<ModuleCo
                 | ModuleKind::Focused
                 | ModuleKind::SysInfo
                 | ModuleKind::Tray
-                | ModuleKind::Volume,
+                | ModuleKind::Volume
+                | ModuleKind::Network,
                 "visible-when",
             ) => {
                 if string(source, child)? != "available" {

@@ -66,6 +66,29 @@ fn a_battery_is_drawn_without_system_figures() {
 }
 
 #[test]
+fn a_connection_is_drawn_when_its_text_changes_and_withdrawn_with_the_service() {
+    let (config, theme) = crate::config::parse_shell_config(
+        "version 1\npanel \"p\" { height 24; end { network \"n\" { visible-when \"available\"; }; }; }\ntheme \"t\" { defaults { font-size 13; }; }",
+    )
+    .unwrap();
+    let mut model = Model::new(config, theme, 1, observed_time());
+    let speed = |received| Facts {
+        network: Some(NetworkFacts {
+            connection: sophia_service_client::protocol::Connection::Wifi,
+            received_bytes_per_second: Some(received),
+            sent_bytes_per_second: None,
+        }),
+        ..Facts::default()
+    };
+    assert!(observe(&mut model, &speed(5_000)));
+    // Both read 5kB/s.
+    assert!(!observe(&mut model, &speed(5_400)));
+    assert!(observe(&mut model, &speed(6_000)));
+    assert!(observe(&mut model, &Facts::default()));
+    assert_eq!(model.network, None);
+}
+
+#[test]
 fn a_lost_connection_is_an_error_rather_than_an_old_value() {
     let (client, mut peer) = UnixStream::pair().unwrap();
     // Rversion for the size the client asks for, then Rattach.

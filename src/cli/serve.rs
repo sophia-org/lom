@@ -372,6 +372,7 @@ fn serve<R: ContentRenderer>(
                 ModuleKind::SysInfo
                     | ModuleKind::Battery
                     | ModuleKind::Volume
+                    | ModuleKind::Network
                     | ModuleKind::ControlCenter
             )
         })

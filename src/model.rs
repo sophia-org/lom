@@ -2,7 +2,7 @@
 
 use crate::config::{PanelConfig, Theme};
 use chrono::{DateTime, FixedOffset, NaiveDate};
-use sophia_service_client::protocol::{BatteryFacts, SystemFacts, VolumeFacts};
+use sophia_service_client::protocol::{BatteryFacts, NetworkFacts, SystemFacts, VolumeFacts};
 use std::collections::BTreeMap;
 
 /// A module slot together with its replacement generation.
@@ -76,6 +76,8 @@ pub struct Model {
     pub system: Option<SystemFacts>,
     /// The host's battery, under the same rule.
     pub battery: Option<BatteryFacts>,
+    /// The host's main network connection, under the same rule.
+    pub network: Option<NetworkFacts>,
     /// The host's sound, under the same rule.
     pub volume: Option<Volume>,
     /// Local calendar/popout intent; this is not native visibility.
@@ -108,6 +110,7 @@ impl Model {
             workspaces: WorkspaceSnapshot::default(),
             system: None,
             battery: None,
+            network: None,
             volume: None,
             popout: None,
             fixture_values: BTreeMap::new(),

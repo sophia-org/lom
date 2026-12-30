@@ -317,3 +317,30 @@ fn long_text_keeps_the_chosen_part_within_its_limit() {
     }
     assert_eq!(shorten("Привет, мир!", None), "Привет, мир!");
 }
+
+#[test]
+fn a_connection_keeps_its_width_and_claims_no_unknown_speed() {
+    use sophia_service_client::protocol::{Connection::*, NetworkFacts};
+    let text = |connection, received, icons| {
+        let facts = NetworkFacts {
+            connection,
+            received_bytes_per_second: received,
+            sent_bytes_per_second: None,
+        };
+        lom::modules::network(&facts, icons)
+    };
+    for (connection, received, icons, expected) in [
+        (Wired, Some(0), false, "wired NET ↓  0kB/s"),
+        (Wifi, Some(999_999), false, "wifi NET ↓999kB/s"),
+        (Wifi, Some(1_000_000), false, "wifi NET ↓  1MB/s"),
+        (Other, Some(12_000_000_000), false, "NET ↓ 12GB/s"),
+        (Other, Some(u64::MAX), false, "NET ↓>1TB/s"),
+        (Other, None, false, "NET"),
+        (Disconnected, None, false, "offline NET"),
+        (Wired, None, true, "\u{e00e}"),
+        (Wifi, Some(5_000), true, "\u{e00f} ↓  5kB/s"),
+        (Disconnected, None, true, "\u{e011}"),
+    ] {
+        assert_eq!(text(connection, received, icons), expected);
+    }
+}

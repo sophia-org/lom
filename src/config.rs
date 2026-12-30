@@ -86,6 +86,8 @@ pub enum ModuleKind {
     Volume,
     /// Status items, fixture-backed.
     Tray,
+    /// Main network connection from Sophia.
+    Network,
     /// A button for the control center popout.
     ControlCenter,
 }
@@ -102,6 +104,7 @@ impl ModuleKind {
             Self::SysInfo => "sys-info",
             Self::Tray => "tray",
             Self::Volume => "volume",
+            Self::Network => "network",
             Self::ControlCenter => "control-center",
         }
     }
@@ -116,6 +119,7 @@ impl ModuleKind {
             Self::SysInfo,
             Self::Tray,
             Self::Volume,
+            Self::Network,
             Self::ControlCenter,
         ]
         .into_iter()

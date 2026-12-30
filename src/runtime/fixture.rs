@@ -90,6 +90,7 @@ pub fn parse_fixture(
                                 | ModuleKind::SysInfo
                                 | ModuleKind::Tray
                                 | ModuleKind::Volume
+                                | ModuleKind::Network
                         )
                 }) {
                     return Err(error(

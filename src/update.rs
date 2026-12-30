@@ -5,7 +5,7 @@ use crate::{
     model::{Model, ModuleId, Volume, WorkspaceSnapshot},
 };
 use chrono::{DateTime, Datelike, FixedOffset, Months};
-use sophia_service_client::protocol::{Action, BatteryFacts, SystemFacts};
+use sophia_service_client::protocol::{Action, BatteryFacts, NetworkFacts, SystemFacts};
 
 /// Semantic input from an adapter or retained action binding.
 #[derive(Clone, Debug, PartialEq)]
@@ -26,6 +26,8 @@ pub enum Msg {
     System(Option<SystemFacts>),
     /// The same for the host's battery.
     Battery(Option<BatteryFacts>),
+    /// The same for the host's main network connection.
+    Network(Option<NetworkFacts>),
     /// The same for the host's sound.
     Volume(Option<Volume>),
     /// Toggle the popout of a clock, volume or control center module.
@@ -125,6 +127,10 @@ pub fn update(model: &mut Model, message: Msg) -> Vec<Effect> {
         }
         Msg::System(facts) => {
             model.system = facts;
+            Vec::new()
+        }
+        Msg::Network(facts) => {
+            model.network = facts;
             Vec::new()
         }
         Msg::Battery(facts) => {

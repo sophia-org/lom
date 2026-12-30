@@ -1,4 +1,5 @@
-//! The control center: system use, battery, sound and the calendar in one popout.
+//! The control center: system use, network, battery, sound and the
+//! calendar in one popout.
 //! Like the volume popout, its rows are both the view and the click targets.
 use super::volume_popout::{Cell, Fill, WIDTH, levels};
 use crate::{
@@ -8,7 +9,7 @@ use crate::{
 use chrono::Datelike;
 
 /// Choosing a device stays in the volume popout, so there are never more than
-/// 15 rows, which fit a small output, nor more targets than that popout has.
+/// 16 rows, which fit a small output, nor more targets than that popout has.
 pub(crate) fn rows(owner: ModuleId, model: &Model) -> Vec<Vec<Cell>> {
     let line = |text: String| {
         vec![Cell {
@@ -40,6 +41,11 @@ pub(crate) fn rows(owner: ModuleId, model: &Model) -> Vec<Vec<Cell>> {
     let system = system.and_then(|facts| super::system(facts, icons));
     rows.push(line(
         system.unwrap_or_else(|| "System use unavailable".into()),
+    ));
+    let network = model.network.as_ref();
+    let network = network.map(|facts| super::network(facts, icons));
+    rows.push(line(
+        network.unwrap_or_else(|| "Network unavailable".into()),
     ));
     // Many hosts have no battery, so that is not worth a line.
     let battery = model.battery.as_ref();
