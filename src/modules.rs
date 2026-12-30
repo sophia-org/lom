@@ -5,6 +5,7 @@ use crate::{
     model::{Model, Workspace},
 };
 use chrono::{Datelike, Days, NaiveDate};
+use sophia_service_client::protocol::{SystemFacts, Usage};
 
 /// Return name-sorted workspace entries after this module's filtering.
 pub fn workspaces<'a>(model: &'a Model, config: &ModuleConfig) -> Vec<(&'a Workspace, String)> {
@@ -32,6 +33,29 @@ pub fn workspaces<'a>(model: &'a Model, config: &ModuleConfig) -> Vec<(&'a Works
         },
     );
     entries
+}
+
+/// Host figures as text. A figure the host could not measure is left out, as is
+/// swap on a host without any; `None` means nothing is left to show.
+pub fn system(facts: &SystemFacts) -> Option<String> {
+    let share = |usage: Usage| {
+        (usage.total_bytes != 0)
+            .then(|| u128::from(usage.used_bytes) * 100 / u128::from(usage.total_bytes))
+    };
+    let figures = [
+        (
+            facts.cpu_busy_permille.map(|busy| u128::from(busy / 10)),
+            "CPU",
+        ),
+        (facts.memory.and_then(share), "RAM"),
+        (facts.swap.and_then(share), "SWAP"),
+    ];
+    // Two columns for each number keep the panel still between most samples.
+    let text: Vec<_> = figures
+        .into_iter()
+        .filter_map(|(percent, name)| percent.map(|percent| format!("{percent:>2}% {name}")))
+        .collect();
+    (!text.is_empty()).then(|| text.join("  "))
 }
 
 /// Six Monday-first calendar rows; adjacent-month dates are retained for layout.

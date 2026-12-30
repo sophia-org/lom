@@ -6,6 +6,7 @@ impl<R: ContentRenderer> ShellService<R> {
         self.renderer.clear_completion_wake()?;
         self.progressed = false;
         self.observe()?;
+        self.observe_system();
         self.service_calendars()?;
         let now = Instant::now();
         for panel in &mut self.panels {

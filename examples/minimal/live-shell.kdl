@@ -1,4 +1,4 @@
-// First native Sophia panel: only data available on the admitted r6 feed.
+// First native Sophia panel. The figures appear only if Session grants "system".
 version 1
 panel "main" {
     position "top"
@@ -9,6 +9,9 @@ panel "main" {
         workspaces "workspaces"
     }
     end {
+        sys-info "system" {
+            visible-when "available"
+        }
         clock "clock" {
             format "%H:%M:%S"
             format-popup "%H:%M:%S"

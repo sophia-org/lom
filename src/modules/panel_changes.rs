@@ -3,7 +3,7 @@
 //! Containment comes from the groups' fixed clipping portals. Text-shape and
 //! label restrictions are conservative policy, not proof of resolved layout;
 //! future sub-group or target reuse must compare actual layout output.
-use super::{workspace_colors, workspaces};
+use super::{system, workspace_colors, workspaces};
 use crate::{
     config::{ModuleKind, Region},
     model::{Model, Workspace},
@@ -29,6 +29,7 @@ pub(crate) fn panel_changes(left: &Model, right: &Model) -> PanelChanges {
         epoch,
         workspaces: _,
         time: _,
+        system: _,
         popout,
         month,
         fixture_values,
@@ -112,11 +113,24 @@ pub(crate) fn panel_changes(left: &Model, right: &Model) -> PanelChanges {
                 }
                 true
             }
-            ModuleKind::Label
-            | ModuleKind::Focused
-            | ModuleKind::Battery
-            | ModuleKind::SysInfo
-            | ModuleKind::Tray => false,
+            ModuleKind::SysInfo => {
+                let text = |model: &Model| model.system.as_ref().and_then(system);
+                let (before, after) = (text(left), text(right));
+                if before == after {
+                    continue;
+                }
+                // Only the digits may differ, as for the clock.
+                let digits = |text: Option<String>| {
+                    text.map(|text| text.replace(|c: char| c.is_ascii_digit(), " "))
+                };
+                if digits(before) != digits(after) {
+                    return PanelChanges::Full;
+                }
+                true
+            }
+            ModuleKind::Label | ModuleKind::Focused | ModuleKind::Battery | ModuleKind::Tray => {
+                false
+            }
         };
         if differs {
             if left.popout.is_some() {

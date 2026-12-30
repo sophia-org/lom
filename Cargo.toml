@@ -75,11 +75,12 @@ wgpu = { version = "28.0", default-features = false, features = ["vulkan", "wgsl
 imaging_vello_cpu = "0.0.1"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 # A single signed SDK supplies session readiness, image custody and the panel carrier.
-sophia-shell-protocol = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "71b3e74ed070688f403ab1790c5543643026d93c" }
-sophia-shell-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "71b3e74ed070688f403ab1790c5543643026d93c" }
-sophia-launch-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "71b3e74ed070688f403ab1790c5543643026d93c" }
-sophia-9p-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "71b3e74ed070688f403ab1790c5543643026d93c" }
-sophia-image-producer = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "71b3e74ed070688f403ab1790c5543643026d93c" }
+sophia-shell-protocol = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "218e952c6708e990a6296e2d6f9176a39641466c" }
+sophia-shell-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "218e952c6708e990a6296e2d6f9176a39641466c" }
+sophia-service-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "218e952c6708e990a6296e2d6f9176a39641466c" }
+sophia-launch-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "218e952c6708e990a6296e2d6f9176a39641466c" }
+sophia-9p-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "218e952c6708e990a6296e2d6f9176a39641466c" }
+sophia-image-producer = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "218e952c6708e990a6296e2d6f9176a39641466c" }
 
 [dev-dependencies]
 masonry_testing = { git = "https://github.com/linebender/xilem", rev = "b81d8d7a631849def6eeab282561439b963862e5", default-features = false }

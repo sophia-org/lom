@@ -1,7 +1,7 @@
 //! Protected production entry point; protocol ownership lives in `service`.
 
 use crate::{
-    config::{PanelConfig, Renderer, parse_shell_config},
+    config::{ModuleKind, PanelConfig, Renderer, parse_shell_config},
     render::{GpuGrant, RendererWorker},
     runtime::validate_theme,
     service::{ContentRenderer, ShellService},
@@ -351,7 +351,8 @@ fn serve<R: ContentRenderer>(
         options
     };
     stop.check()?;
-    let (connection, _generation_channel) =
+    // The launch channel stays open for as long as the panel runs.
+    let (connection, mut generation_channel) =
         super::authentication::connect(socket, options, || stop.requested())
             .map_err(|error| format!("shell negotiation failed: {error}"))?;
     stop.check()?;
@@ -362,6 +363,14 @@ fn serve<R: ContentRenderer>(
     );
     let renderer = start(connection.connection_epoch(), dma, renderer, stop)?;
     stop.check()?;
+    // Holding a reader connection makes the provider sample, so only a panel
+    // that shows the figures opens one.
+    let services = std::env::var_os("SOPHIA_SERVICE_9P_SOCKET").filter(|_| {
+        config
+            .modules
+            .iter()
+            .any(|module| module.kind == ModuleKind::SysInfo)
+    });
     let mut service = ShellService::new_until_stopped(
         connection,
         config,
@@ -374,6 +383,14 @@ fn serve<R: ContentRenderer>(
         ),
         endpoint_dir,
     )?;
+    if let Some(path) = services {
+        match super::authentication::system_reader(path, &mut generation_channel, || {
+            stop.requested()
+        }) {
+            Ok(reader) => service.attach_system(reader),
+            Err(error) => eprintln!("lom_system schema=1 status=unavailable reason={error:?}"),
+        }
+    }
     drive(entry, &mut service, |_| stop.requested())
 }
 

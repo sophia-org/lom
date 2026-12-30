@@ -1,5 +1,7 @@
 //! Adopt the supervisor's exclusive generation channel before opening a role.
+use crate::service::SystemReader;
 use sophia_9p_client::pipeline::Pipeline;
+use sophia_launch_client::{Authenticated, Client};
 use sophia_shell_client::{ShellClientOptions, ShellConnection};
 use std::{ffi::OsStr, os::fd::FromRawFd, os::unix::net::UnixStream, path::Path, time::Duration};
 
@@ -63,14 +65,31 @@ pub(super) fn connect(
     #[cfg(not(feature = "experimental-panel-transfer"))]
     let role = UnixStream::connect(path);
     let role = role.map_err(|error| error.to_string())?;
-    let mut auth = sophia_launch_client::Client::with_timeout(
-        role,
-        relay,
-        b"shell",
-        b"bar",
-        options.handshake_timeout,
-    )
-    .map_err(|error| error.to_string())?;
+    let auth = Client::with_timeout(role, relay, b"shell", b"bar", options.handshake_timeout)
+        .map_err(|error| error.to_string())?;
+    let admitted = complete(auth, stopping)?;
+    let connection = ShellConnection::from_attached(admitted.role, admitted.root, options)
+        .map_err(|error| error.to_string())?;
+    Ok((connection, Some(admitted.relay)))
+}
+
+/// Sign in as a reader of host services over the launch channel the panel has
+/// finished with. A failed conversation leaves `relay` empty.
+pub(super) fn system_reader(
+    path: impl AsRef<Path>,
+    relay: &mut Option<Pipeline>,
+    stopping: impl FnMut() -> bool,
+) -> Result<SystemReader, String> {
+    let role = UnixStream::connect(path).map_err(|error| error.to_string())?;
+    let channel = relay.take().ok_or("no launch channel")?;
+    let auth = Client::over_relay(role, channel, b"service", b"reader")
+        .map_err(|error| error.to_string())?;
+    let admitted = complete(auth, stopping)?;
+    *relay = Some(admitted.relay);
+    SystemReader::new(admitted.role, admitted.root)
+}
+
+fn complete(mut auth: Client, mut stopping: impl FnMut() -> bool) -> Result<Authenticated, String> {
     while !auth.ready() {
         if stopping() {
             return Err("shell stopping".into());
@@ -84,12 +103,7 @@ pub(super) fn connect(
     if stopping() {
         return Err("shell stopping".into());
     }
-    let admitted = auth
-        .into_authenticated()
-        .map_err(|error| error.to_string())?;
-    let connection = ShellConnection::from_attached(admitted.role, admitted.root, options)
-        .map_err(|error| error.to_string())?;
-    Ok((connection, Some(admitted.relay)))
+    auth.into_authenticated().map_err(|error| error.to_string())
 }
 
 #[cfg(test)]

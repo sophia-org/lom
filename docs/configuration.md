@@ -59,7 +59,13 @@ panel "main" {
 | clock formats | `format`, `format-popup` | Chrono/strftime; defaults `%d/%m/%Y %H:%M`, `%H:%M:%S` |
 | `show_week_numbers` | `show-week-numbers #true` | ISO week numbers; default false; Monday-first calendar |
 | battery `show_if` script | `visible-when "available"` | Hide absent observation; never executes a command |
-| `focused`, `battery`, `sys_info`, `tray` | `focused`, `battery`, `sys-info`, `tray` | Text presentations from explicit fixtures only |
+| `sys_info` | `sys-info` | CPU, memory and swap use from Sophia's [`system` service](https://github.com/sophia-org/sophia/blob/master/docs/sophia-service-files.md) |
+| `focused`, `battery`, `tray` | `focused`, `battery`, `tray` | Text presentations from explicit fixtures only |
+
+`sys-info` needs `services "system"` on this shell component in Sophia's
+profile, and a provider for it. Without both, or during a lock, it shows
+`sys-info unavailable`, or nothing with `visible-when "available"`. It leaves
+out any figure the host cannot measure. Lom reads no host files itself.
 
 The current clock consumes explicit offset-bearing time observations. Locale
 and timezone discovery, real-time scheduling and locale-sensitive calendars are

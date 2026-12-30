@@ -18,6 +18,7 @@ mod scheduler;
 #[cfg(feature = "diagnostic-cpu-reference")]
 pub(crate) mod sequence;
 mod statistics;
+mod system;
 mod target_generations;
 mod wait;
 #[cfg(feature = "diagnostic-cpu-reference")]
@@ -31,6 +32,7 @@ use presentation::PendingPresentation;
 pub(crate) use regions::tests::session::region_record_session_for_tests;
 use regions::{RESOURCE_SLOTS, RasterSet, UpdatePlan};
 pub use statistics::WorkStatistics;
+pub(crate) use system::SystemReader;
 
 use crate::{
     config::{ModuleKind, PanelConfig, Position, Theme},
@@ -268,6 +270,7 @@ pub struct ShellService<R> {
     #[cfg(test)]
     observed_clock: Option<DateTime<FixedOffset>>,
     latest_indicators: Option<ShellIndicatorSnapshot>,
+    system: Option<SystemReader>,
     pending_content: VecDeque<(TransactionId, ShellContentRecord)>,
     lifecycle: ContentLifecycle,
     rendering_revision: u64,
@@ -406,6 +409,7 @@ impl<R: ContentRenderer> ShellService<R> {
             #[cfg(test)]
             observed_clock: None,
             latest_indicators: None,
+            system: None,
             pending_content: VecDeque::new(),
             activation_high_water: 0,
             pending_activation_events: BTreeSet::new(),
@@ -633,6 +637,7 @@ impl<R: ContentRenderer> ShellService<R> {
                 &self.connection,
                 self.stop_wake.as_ref().map(AsFd::as_fd),
                 self.renderer.completion_fd(),
+                None,
                 Some(deadline.saturating_duration_since(Instant::now())),
             )?;
         }
@@ -659,6 +664,7 @@ fn receive_content(
                     connection,
                     stop_wake.map(AsFd::as_fd),
                     renderer.completion_fd(),
+                    None,
                     Some(deadline.saturating_duration_since(Instant::now())),
                 )?;
             }

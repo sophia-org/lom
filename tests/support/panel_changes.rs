@@ -8,6 +8,7 @@ use crate::{
 use chrono::{DateTime, Duration, Utc};
 use imaging_vello_cpu::VelloCpuRenderer;
 use masonry::imaging::render::{ImageBufferFormat, ImageBufferTarget, ImageRenderer};
+use sophia_service_client::protocol::SystemFacts;
 
 fn model(height: u32) -> Model {
     let text = include_str!("../fixtures/redraw/static24.kdl")
@@ -99,6 +100,43 @@ fn predicted_groups_match_changed_pixels_at_1920_horizontal_scale_one() {
             pixels = next;
             before = after;
         }
+    }
+}
+
+#[test]
+fn live_figures_redraw_only_their_group_and_a_new_shape_redraws_all() {
+    let facts = |busy| {
+        Some(SystemFacts {
+            cpu_busy_permille: Some(busy),
+            ..SystemFacts::default()
+        })
+    };
+    let mut before = model(24);
+    let clock = before
+        .config
+        .modules
+        .iter_mut()
+        .rfind(|module| module.kind == ModuleKind::Clock)
+        .unwrap();
+    clock.kind = ModuleKind::SysInfo;
+    before.system = facts(50);
+    let mut driver = PreviewDriver::new(before.clone(), 1920, 24, 1.0, false).unwrap();
+    let old = render(&mut driver);
+    let mut after = before.clone();
+    after.system = facts(990);
+    assert_eq!(
+        panel_changes(&before, &after),
+        PanelChanges::Regions([false, false, true])
+    );
+    driver.reconcile_model(after.clone());
+    let new = render(&mut driver);
+    assert_ne!(old, new);
+    for (index, (a, b)) in old.chunks_exact(4).zip(new.chunks_exact(4)).enumerate() {
+        assert!(a == b || (index % 1920) / 640 == 2);
+    }
+    for system in [facts(1000), None] {
+        after.system = system;
+        assert_eq!(panel_changes(&before, &after), PanelChanges::Full);
     }
 }
 

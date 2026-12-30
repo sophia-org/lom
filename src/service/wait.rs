@@ -12,6 +12,7 @@ impl<R: ContentRenderer> ShellService<R> {
             .wake_deadline()
             .into_iter()
             .chain(self.renderer.completion_deadline())
+            .chain(self.system.as_ref().and_then(SystemReader::deadline))
             .chain(
                 self.presentations
                     .iter()
@@ -71,6 +72,11 @@ impl<R: ContentRenderer> ShellService<R> {
 
     pub(super) fn wait_until(&mut self, deadline: Option<Instant>) -> Result<(), String> {
         self.check_stop()?;
+        let system = match self.system.as_ref().map(SystemReader::interest) {
+            Some(None) => return Ok(()),
+            Some(interest) => interest,
+            None => None,
+        };
         let timeout = deadline.map_or(self.idle_wait(), |at| {
             self.idle_wait()
                 .min(at.saturating_duration_since(Instant::now()))
@@ -79,6 +85,7 @@ impl<R: ContentRenderer> ShellService<R> {
             &self.connection,
             self.stop_wake.as_ref().map(AsFd::as_fd),
             self.renderer.completion_fd(),
+            system,
             (timeout != Duration::MAX).then_some(timeout),
         )?;
         if let Some(ready) = waited
@@ -95,6 +102,7 @@ pub(super) fn connection_wait(
     connection: &ShellConnection,
     stop: Option<BorrowedFd<'_>>,
     worker: Option<BorrowedFd<'_>>,
+    system: Option<libc::pollfd>,
     timeout: Option<Duration>,
 ) -> Result<Option<bool>, String> {
     let interests = connection
@@ -109,12 +117,12 @@ pub(super) fn connection_wait(
         .into_iter()
         .chain(timeout)
         .min();
-    // Four descriptors, with no allocation or idle POLLOUT subscription.
+    // Five descriptors, with no allocation or idle POLLOUT subscription.
     let mut fds = [libc::pollfd {
         fd: -1,
         events: 0,
         revents: 0,
-    }; 4];
+    }; 5];
     fds[0] = crate::wake::interest(
         connection.as_fd(),
         if interests.readable { libc::POLLIN } else { 0 }
@@ -136,6 +144,9 @@ pub(super) fn connection_wait(
     }
     if let Some(fd) = stop {
         fds[3] = crate::wake::interest(fd, libc::POLLIN);
+    }
+    if let Some(interest) = system {
+        fds[4] = interest;
     }
     crate::wake::wait(&mut fds, timeout).map(Some)
 }

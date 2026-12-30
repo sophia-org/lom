@@ -15,6 +15,7 @@ pub fn availability(config: &PanelConfig) -> Vec<String> {
                 ModuleKind::Label => "local text presentation",
                 ModuleKind::Clock => "clock/calendar presentation; explicit time observations",
                 ModuleKind::Workspaces => "indicator presentation; live Sophia adapter pending",
+                ModuleKind::SysInfo => "live figures from Sophia's `system` service, if granted",
                 _ => "fixture presentation only; authorized data adapter pending",
             };
             format!("{} ({}): {status}", module.name, module.kind.name())

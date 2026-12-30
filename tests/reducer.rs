@@ -185,3 +185,34 @@ fn workspace_name_sorting_mapping_and_output_filtering() {
     config.all_monitors = true;
     assert_eq!(workspaces(&model, &config).len(), 3);
 }
+
+#[test]
+fn system_figures_leave_out_what_the_host_did_not_measure() {
+    use sophia_service_client::protocol::{SystemFacts, Usage};
+    let usage = |used_bytes, total_bytes| {
+        Some(Usage {
+            total_bytes,
+            used_bytes,
+        })
+    };
+    let mut facts = SystemFacts {
+        cpu_busy_permille: Some(57),
+        logical_cpus: Some(12),
+        memory: usage(u64::MAX / 2, u64::MAX),
+        swap: usage(3, 3),
+    };
+    let text = |facts: &SystemFacts| lom::modules::system(facts);
+    assert_eq!(text(&facts).unwrap(), " 5% CPU  49% RAM  100% SWAP");
+    facts.cpu_busy_permille = None;
+    facts.swap = usage(0, 0);
+    assert_eq!(text(&facts).unwrap(), "49% RAM");
+    facts.memory = None;
+    assert_eq!(text(&facts), None);
+
+    let mut model = support::model();
+    facts.cpu_busy_permille = Some(0);
+    assert!(update(&mut model, Msg::System(Some(facts))).is_empty());
+    assert_eq!(model.system, Some(facts));
+    update(&mut model, Msg::System(None));
+    assert_eq!(model.system, None);
+}

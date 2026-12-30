@@ -159,7 +159,9 @@ pub fn panel_view(model: &Model, width: f64, height: f64) -> impl WidgetView<UiS
                         ModuleKind::Label => text(config.text.clone(), &style).boxed(),
                         _ => {
                             let observation = if model.fixture {
-                                model.fixture_values.get(&config.name)
+                                model.fixture_values.get(&config.name).cloned()
+                            } else if config.kind == ModuleKind::SysInfo {
+                                model.system.as_ref().and_then(modules::system)
                             } else {
                                 None
                             };
@@ -167,7 +169,7 @@ pub fn panel_view(model: &Model, width: f64, height: f64) -> impl WidgetView<UiS
                                 return None;
                             }
                             text(
-                                observation.cloned().unwrap_or_else(|| {
+                                observation.unwrap_or_else(|| {
                                     format!("{} unavailable", config.kind.name())
                                 }),
                                 &style,
