@@ -486,6 +486,9 @@ impl<R: ContentRenderer> ShellService<R> {
         &mut self,
         source: sophia_image_producer::ExclusivePanel,
     ) -> Result<(), String> {
+        if !matches!(self.config.position, Position::Top) {
+            return Err("pull requires a top panel".into());
+        }
         let a = &self.panels[0].allocation;
         if a.grant != self.limits.grant
             || a.output != self.panels[0].output.output
@@ -774,3 +777,7 @@ fn margins(values: [i32; 4]) -> Result<ContentMargins, String> {
 #[cfg(all(test, target_os = "linux"))]
 #[path = "../tests/support/service_dma_handshake.rs"]
 pub(crate) mod tests;
+
+#[cfg(all(test, feature = "experimental-panel-pull"))]
+#[path = "../tests/support/service_pull.rs"]
+mod pull_tests;

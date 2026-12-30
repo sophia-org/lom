@@ -44,6 +44,8 @@ pub struct Wire {
     pub submissions: VecDeque<Submission>,
     /// Complete writes to the `owned-ring-v1` control file, in order.
     pub ring_writes: VecDeque<Vec<u8>>,
+    /// Complete offers to the `pixel-pull-v1` file, in order.
+    pub pull_writes: VecDeque<Vec<u8>>,
     pub uploads: HashMap<String, Vec<u8>>,
     pub short_writes: usize,
     closed: bool,
@@ -69,6 +71,7 @@ impl Wire {
             offers: VecDeque::new(),
             submissions: VecDeque::new(),
             ring_writes: VecDeque::new(),
+            pull_writes: VecDeque::new(),
             uploads: HashMap::new(),
             short_writes: 0,
             closed: false,
@@ -266,6 +269,12 @@ impl Wire {
                         );
                         self.read_slice(tag, api.as_bytes(), offset, count);
                     }
+                    // Discovery changes on the same open file.
+                    "pixel-pull-v1" => {
+                        assert_eq!(offset, 0);
+                        let bytes = self.objects["pixel-pull-v1"].bytes.clone();
+                        self.read_slice(tag, &bytes, 0, count);
+                    }
                     _ => {
                         let bytes = self.pins[&fid].bytes.clone();
                         // Positive short object reads plus the required EOF probe.
@@ -328,6 +337,11 @@ impl Wire {
                     }
                     "owned-ring-v1" => {
                         self.ring_writes.push_back(bytes.to_vec());
+                        self.write_reply(tag, count);
+                    }
+                    "pixel-pull-v1" => {
+                        assert_eq!((offset, count), (0, 128));
+                        self.pull_writes.push_back(bytes.to_vec());
                         self.write_reply(tag, count);
                     }
                     _ if name.starts_with("upload/") => {

@@ -87,8 +87,10 @@ role socket, launch relay, panel configuration and thickness, it must supply
 another writer access, read while it paints or fork the producer.
 
 This entry selects Vello CPU, revision 19 and retained frames only. It
-paints a single full bar into that source per update. It cannot open
-popouts or rebind the allocation. Topology changes, upload refusal or
+paints one full surface into that source per update: the top bar or its one
+open popout, by turns when both change. Session must offer the exact
+two-surface profile; there is no fallback. A popout that does not fit the
+grant has no button. The bar's allocation cannot be rebound. Topology changes, upload refusal or
 uncertain custody require a fresh protected launch. Source release allows
 repainting. Only Presented installs action targets, and only ResourceReleased
 allows the retiring resource identity to advance. The usual signal stop
