@@ -5,7 +5,7 @@ use crate::{
     model::{Model, Workspace},
 };
 use chrono::{Datelike, Days, NaiveDate};
-use sophia_service_client::protocol::{SystemFacts, Usage};
+use sophia_service_client::protocol::{BatteryFacts, BatteryFlow, SystemFacts, Usage};
 
 /// Return name-sorted workspace entries after this module's filtering.
 pub fn workspaces<'a>(model: &'a Model, config: &ModuleConfig) -> Vec<(&'a Workspace, String)> {
@@ -56,6 +56,32 @@ pub fn system(facts: &SystemFacts) -> Option<String> {
         .filter_map(|(percent, name)| percent.map(|percent| format!("{percent:>2}% {name}")))
         .collect();
     (!text.is_empty()).then(|| text.join("  "))
+}
+
+/// Charge, power state and the host's own time estimate as text. A fact the host
+/// could not measure is left out; `None` means nothing is left to show.
+pub fn battery(facts: &BatteryFacts) -> Option<String> {
+    let charge = facts
+        .charge_permille
+        .map(|charge| format!("{:>2}%", charge / 10));
+    let state = match facts.flow {
+        Some(BatteryFlow::Charging) => Some("charging"),
+        Some(BatteryFlow::Full) => Some("full"),
+        Some(BatteryFlow::Discharging) => None,
+        Some(BatteryFlow::Holding) => Some("plugged in"),
+        None => facts
+            .external_power
+            .unwrap_or(false)
+            .then_some("plugged in"),
+    };
+    let time = facts
+        .time_left_seconds
+        .map(|seconds| format!("{}:{:02}", seconds / 3600, seconds / 60 % 60));
+    if charge.is_none() && state.is_none() && time.is_none() {
+        return None;
+    }
+    let parts = [charge, Some("BAT".into()), state.map(Into::into), time];
+    Some(parts.into_iter().flatten().collect::<Vec<_>>().join(" "))
 }
 
 /// Six Monday-first calendar rows; adjacent-month dates are retained for layout.

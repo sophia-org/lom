@@ -2,7 +2,7 @@
 
 use crate::config::{PanelConfig, Theme};
 use chrono::{DateTime, FixedOffset, NaiveDate};
-use sophia_service_client::protocol::SystemFacts;
+use sophia_service_client::protocol::{BatteryFacts, SystemFacts};
 use std::collections::BTreeMap;
 
 /// A module slot together with its replacement generation.
@@ -65,6 +65,8 @@ pub struct Model {
     pub time: DateTime<FixedOffset>,
     /// Current host figures; `None` whenever Sophia has none to show.
     pub system: Option<SystemFacts>,
+    /// The host's battery, under the same rule.
+    pub battery: Option<BatteryFacts>,
     /// Local calendar/popout intent; this is not native visibility.
     pub popout: Option<ModuleId>,
     /// Calendar month, always its first day.
@@ -94,6 +96,7 @@ impl Model {
             epoch: 0,
             workspaces: WorkspaceSnapshot::default(),
             system: None,
+            battery: None,
             popout: None,
             fixture_values: BTreeMap::new(),
             fixture: false,

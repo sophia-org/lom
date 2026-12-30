@@ -8,7 +8,7 @@ use crate::{
 use chrono::{DateTime, Duration, Utc};
 use imaging_vello_cpu::VelloCpuRenderer;
 use masonry::imaging::render::{ImageBufferFormat, ImageBufferTarget, ImageRenderer};
-use sophia_service_client::protocol::SystemFacts;
+use sophia_service_client::protocol::{BatteryFacts, SystemFacts};
 
 fn model(height: u32) -> Model {
     let text = include_str!("../fixtures/redraw/static24.kdl")
@@ -137,6 +137,39 @@ fn live_figures_redraw_only_their_group_and_a_new_shape_redraws_all() {
     for system in [facts(1000), None] {
         after.system = system;
         assert_eq!(panel_changes(&before, &after), PanelChanges::Full);
+    }
+}
+
+#[test]
+fn a_battery_redraws_its_group_and_a_new_state_redraws_all() {
+    let facts = |charge, external_power| {
+        Some(BatteryFacts {
+            charge_permille: Some(charge),
+            external_power: Some(external_power),
+            ..BatteryFacts::default()
+        })
+    };
+    let mut before = model(24);
+    let clock = before
+        .config
+        .modules
+        .iter_mut()
+        .rfind(|module| module.kind == ModuleKind::Clock)
+        .unwrap();
+    clock.kind = ModuleKind::Battery;
+    before.battery = facts(500, false);
+    let mut after = before.clone();
+    for (battery, expected) in [
+        (facts(509, false), PanelChanges::Unchanged),
+        (
+            facts(490, false),
+            PanelChanges::Regions([false, false, true]),
+        ),
+        (facts(500, true), PanelChanges::Full),
+        (None, PanelChanges::Full),
+    ] {
+        after.battery = battery;
+        assert_eq!(panel_changes(&before, &after), expected);
     }
 }
 

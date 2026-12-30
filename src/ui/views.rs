@@ -162,6 +162,8 @@ pub fn panel_view(model: &Model, width: f64, height: f64) -> impl WidgetView<UiS
                                 model.fixture_values.get(&config.name).cloned()
                             } else if config.kind == ModuleKind::SysInfo {
                                 model.system.as_ref().and_then(modules::system)
+                            } else if config.kind == ModuleKind::Battery {
+                                model.battery.as_ref().and_then(modules::battery)
                             } else {
                                 None
                             };

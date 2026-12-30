@@ -369,7 +369,7 @@ fn serve<R: ContentRenderer>(
         config
             .modules
             .iter()
-            .any(|module| module.kind == ModuleKind::SysInfo)
+            .any(|module| matches!(module.kind, ModuleKind::SysInfo | ModuleKind::Battery))
     });
     let mut service = ShellService::new_until_stopped(
         connection,

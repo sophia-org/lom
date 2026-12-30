@@ -127,7 +127,7 @@ transport/GPU-bridge candidates. These tasks remain open:
   adapter selection against a separately authorized contained Sophia run.
 - Extend the observed GPU diagnostic with source/binary/device identity, timing
   and memory evidence, and test the changed bounded-readback path explicitly.
-- Implement the remaining authorized live sources. Focused title, battery and
+- Implement the remaining authorized live sources. Focused title and
   tray are text fixtures, not functioning integrations.
 - Extend the capacity-one GPU worker with per-output dirty scheduling and tested
   fresh-allocation/reconnect recovery for topology changes; protocol observation

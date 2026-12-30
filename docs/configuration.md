@@ -60,12 +60,18 @@ panel "main" {
 | `show_week_numbers` | `show-week-numbers #true` | ISO week numbers; default false; Monday-first calendar |
 | battery `show_if` script | `visible-when "available"` | Hide absent observation; never executes a command |
 | `sys_info` | `sys-info` | CPU, memory and swap use from Sophia's [`system` service](https://github.com/sophia-org/sophia/blob/master/docs/sophia-service-files.md) |
-| `focused`, `battery`, `tray` | `focused`, `battery`, `tray` | Text presentations from explicit fixtures only |
+| `battery` | `battery` | Charge, power state and time left from Sophia's [`battery` service](https://github.com/sophia-org/sophia/blob/master/docs/sophia-service-files.md) |
+| `focused`, `tray` | `focused`, `tray` | Text presentations from explicit fixtures only |
 
 `sys-info` needs `services "system"` on this shell component in Sophia's
 profile, and a provider for it. Without both, or during a lock, it shows
 `sys-info unavailable`, or nothing with `visible-when "available"`. It leaves
 out any figure the host cannot measure. Lom reads no host files itself.
+
+`battery` works the same way with `services "battery"`. A component that shows
+both names both: `services "system" "battery"`. It reads `62% BAT charging 1:30`,
+where the time is hours and minutes until full, or until empty on battery power.
+Only the host's own estimate is shown, and many Linux laptops have none.
 
 The current clock consumes explicit offset-bearing time observations. Locale
 and timezone discovery, real-time scheduling and locale-sensitive calendars are

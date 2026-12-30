@@ -7,12 +7,12 @@ publish = false
 
 [dependencies]
 lom = {path = "../.."}
-sophia-pixel-transfer = {git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "218e952c6708e990a6296e2d6f9176a39641466c"}
+sophia-pixel-transfer = {git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "7c9ef006148252ce7d227120bf42369c1c7efd0e"}
 rustix = {version="1.1", features=["event"]}
 chrono = { version = "0.4.42", default-features = false, features = ["std"] }
 masonry = { git = "https://github.com/linebender/xilem", rev = "b81d8d7a631849def6eeab282561439b963862e5", default-features = false }
 imaging_vello_cpu = "0.0.1"
-sophia-shell-protocol = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "218e952c6708e990a6296e2d6f9176a39641466c" }
-sophia-9p-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "218e952c6708e990a6296e2d6f9176a39641466c" }
+sophia-shell-protocol = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "7c9ef006148252ce7d227120bf42369c1c7efd0e" }
+sophia-9p-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "7c9ef006148252ce7d227120bf42369c1c7efd0e" }
 
 [workspace]

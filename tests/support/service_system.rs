@@ -26,14 +26,33 @@ fn busy(permille: u16, used: u64) -> Option<SystemFacts> {
 #[test]
 fn only_a_visible_difference_dirties_the_panel() {
     let mut model = model();
-    assert!(!observe(&mut model, None));
-    assert!(observe(&mut model, busy(120, 380)));
-    assert!(!observe(&mut model, busy(120, 380)));
+    assert!(!observe(&mut model, (None, None)));
+    assert!(observe(&mut model, (busy(120, 380), None)));
+    assert!(!observe(&mut model, (busy(120, 380), None)));
     // Both still read 12% and 38%, but the model keeps the newest facts.
-    assert!(!observe(&mut model, busy(129, 389)));
+    assert!(!observe(&mut model, (busy(129, 389), None)));
     assert_eq!(model.system, busy(129, 389));
-    assert!(observe(&mut model, None));
+    assert!(observe(&mut model, (None, None)));
     assert_eq!(model.system, None);
+}
+
+#[test]
+fn a_battery_is_drawn_without_system_figures() {
+    let charge = |permille| {
+        let facts = BatteryFacts {
+            charge_permille: Some(permille),
+            ..BatteryFacts::default()
+        };
+        (None, Some(facts))
+    };
+    let mut model = model();
+    assert!(observe(&mut model, charge(991)));
+    // Both read 99%.
+    assert!(!observe(&mut model, charge(990)));
+    assert_eq!(model.battery, charge(990).1);
+    assert!(observe(&mut model, charge(620)));
+    assert!(observe(&mut model, (None, None)));
+    assert_eq!(model.battery, None);
 }
 
 #[test]

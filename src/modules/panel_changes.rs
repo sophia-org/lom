@@ -3,7 +3,7 @@
 //! Containment comes from the groups' fixed clipping portals. Text-shape and
 //! label restrictions are conservative policy, not proof of resolved layout;
 //! future sub-group or target reuse must compare actual layout output.
-use super::{system, workspace_colors, workspaces};
+use super::{battery, system, workspace_colors, workspaces};
 use crate::{
     config::{ModuleKind, Region},
     model::{Model, Workspace},
@@ -30,6 +30,7 @@ pub(crate) fn panel_changes(left: &Model, right: &Model) -> PanelChanges {
         workspaces: _,
         time: _,
         system: _,
+        battery: _,
         popout,
         month,
         fixture_values,
@@ -113,8 +114,11 @@ pub(crate) fn panel_changes(left: &Model, right: &Model) -> PanelChanges {
                 }
                 true
             }
-            ModuleKind::SysInfo => {
-                let text = |model: &Model| model.system.as_ref().and_then(system);
+            ModuleKind::SysInfo | ModuleKind::Battery => {
+                let text = |model: &Model| match config.kind {
+                    ModuleKind::Battery => model.battery.as_ref().and_then(battery),
+                    _ => model.system.as_ref().and_then(system),
+                };
                 let (before, after) = (text(left), text(right));
                 if before == after {
                     continue;
@@ -128,9 +132,7 @@ pub(crate) fn panel_changes(left: &Model, right: &Model) -> PanelChanges {
                 }
                 true
             }
-            ModuleKind::Label | ModuleKind::Focused | ModuleKind::Battery | ModuleKind::Tray => {
-                false
-            }
+            ModuleKind::Label | ModuleKind::Focused | ModuleKind::Tray => false,
         };
         if differs {
             if left.popout.is_some() {

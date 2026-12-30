@@ -5,8 +5,11 @@ use crate::update::{Msg, update};
 use sophia_9p_client::{pipeline::Pipeline, records::Fid};
 use sophia_service_client::{
     Session,
-    protocol::{Profile, State, SystemFacts},
+    protocol::{BatteryFacts, Profile, State, SystemFacts},
 };
+
+/// What Sophia shows of the host now; `None` for each service it does not.
+type Facts = (Option<SystemFacts>, Option<BatteryFacts>);
 
 /// Session allows ten seconds from launch to negotiation.
 const NEGOTIATION_MS: u64 = 10_000;
@@ -28,16 +31,21 @@ impl SystemReader {
         })
     }
 
-    /// Do the ready I/O and return the current figures, if there are any.
-    fn poll(&mut self) -> Result<Option<SystemFacts>, String> {
+    /// Do the ready I/O and return the current facts of each service.
+    fn poll(&mut self) -> Result<Facts, String> {
         let now = self.origin.elapsed().as_millis() as u64;
         self.session
             .dispatch(now, TURN_BYTES)
             .map_err(|error| error.to_string())?;
-        Ok(match self.session.system().map(|system| system.state) {
+        let system = match self.session.system().map(|system| system.state) {
             Some(State::Available(facts)) => Some(facts),
             _ => None,
-        })
+        };
+        let battery = match self.session.battery().map(|battery| battery.state) {
+            Some(State::Available(facts)) => Some(facts),
+            _ => None,
+        };
+        Ok((system, battery))
     }
 
     pub(super) fn deadline(&self) -> Option<Instant> {
@@ -70,7 +78,7 @@ impl<R: ContentRenderer> ShellService<R> {
         let facts = reader.poll().unwrap_or_else(|error| {
             eprintln!("lom_system schema=1 status=ended reason={error:?}");
             self.system = None;
-            None
+            (None, None)
         });
         if !self.live_model_inputs() {
             return;
@@ -81,13 +89,14 @@ impl<R: ContentRenderer> ShellService<R> {
     }
 }
 
-/// Apply the figures, reporting whether the panel looks different.
-fn observe(model: &mut Model, facts: Option<SystemFacts>) -> bool {
-    if model.system == facts {
+/// Apply the facts, reporting whether the panel looks different.
+fn observe(model: &mut Model, (system, battery): Facts) -> bool {
+    if (model.system, model.battery) == (system, battery) {
         return false;
     }
     let mut next = model.clone();
-    update(&mut next, Msg::System(facts));
+    update(&mut next, Msg::System(system));
+    update(&mut next, Msg::Battery(battery));
     let changed = !crate::modules::same_panel_pixels(model, &next);
     *model = next;
     changed

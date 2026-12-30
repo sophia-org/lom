@@ -5,7 +5,7 @@ use crate::{
     model::{Model, ModuleId, WorkspaceSnapshot},
 };
 use chrono::{DateTime, Datelike, FixedOffset, Months};
-use sophia_service_client::protocol::SystemFacts;
+use sophia_service_client::protocol::{BatteryFacts, SystemFacts};
 
 /// Semantic input from an adapter or retained action binding.
 #[derive(Clone, Debug, PartialEq)]
@@ -24,6 +24,8 @@ pub enum Msg {
     Time(ModuleId, DateTime<FixedOffset>),
     /// Current host figures, or their withdrawal.
     System(Option<SystemFacts>),
+    /// The same for the host's battery.
+    Battery(Option<BatteryFacts>),
     /// Toggle local calendar intent.
     ToggleCalendar(ModuleId),
     /// Previous/next month, with the originating module identity.
@@ -117,6 +119,10 @@ pub fn update(model: &mut Model, message: Msg) -> Vec<Effect> {
         }
         Msg::System(facts) => {
             model.system = facts;
+            Vec::new()
+        }
+        Msg::Battery(facts) => {
+            model.battery = facts;
             Vec::new()
         }
         Msg::ToggleCalendar(id) if is_kind(model, id, ModuleKind::Clock) => {

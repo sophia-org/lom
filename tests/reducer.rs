@@ -216,3 +216,45 @@ fn system_figures_leave_out_what_the_host_did_not_measure() {
     update(&mut model, Msg::System(None));
     assert_eq!(model.system, None);
 }
+
+#[test]
+fn battery_text_says_only_what_the_host_measured() {
+    use sophia_service_client::protocol::{BatteryFacts, BatteryFlow::*};
+    let text = |charge_permille, flow, time_left_seconds| {
+        lom::modules::battery(&BatteryFacts {
+            charge_permille,
+            flow,
+            external_power: None,
+            time_left_seconds,
+        })
+    };
+    for (charge, flow, time, expected) in [
+        (Some(991), Some(Holding), None, "99% BAT plugged in"),
+        (Some(990), Some(Discharging), None, "99% BAT"),
+        (
+            Some(620),
+            Some(Charging),
+            Some(5400),
+            "62% BAT charging 1:30",
+        ),
+        (Some(59), Some(Discharging), Some(599), " 5% BAT 0:09"),
+        (Some(1000), Some(Full), None, "100% BAT full"),
+        (None, Some(Charging), None, "BAT charging"),
+    ] {
+        assert_eq!(text(charge, flow, time).unwrap(), expected);
+    }
+    assert_eq!(text(None, Some(Discharging), None), None);
+    let power = |external_power| {
+        lom::modules::battery(&BatteryFacts {
+            external_power,
+            ..BatteryFacts::default()
+        })
+    };
+    assert_eq!(power(Some(true)).unwrap(), "BAT plugged in");
+    assert_eq!(power(Some(false)), None);
+
+    let mut model = support::model();
+    let facts = BatteryFacts::default();
+    assert!(update(&mut model, Msg::Battery(Some(facts))).is_empty());
+    assert_eq!(model.battery, Some(facts));
+}

@@ -29,7 +29,8 @@ data, not an admitted shell or proof of the GPU path.
 | KDL panel/theme configuration | Validated with positioned diagnostics and explicit availability reporting |
 | Labels and workspaces | Actual views plus revision-6 indicator intake, naming, filtering, ordering and state styling |
 | Clock/calendar | Clock targets, anchored allocation, previous and next month, week numbers and dismissal tested over a scripted 9P connection. Native acceptance pending |
-| Focused title, battery, system info, tray | Fixture-backed text presentations only; authorized integrations and full features pending |
+| System info, battery | Live text from Sophia's `system` and `battery` services, if granted |
+| Focused title, tray | Fixture-backed text presentations only; authorized integrations and full features pending |
 | Xilem/Masonry host | Windowless construction, rebuild, paint and teardown tested |
 | GPU preview | Vello/Vulkan command implemented and compiled; GPU execution not yet accepted |
 | Native Sophia shell | Persistent allocation/upload/pacing/presentation/retirement client passes a real-socket fixture; production GPU admission and native acceptance remain open |
