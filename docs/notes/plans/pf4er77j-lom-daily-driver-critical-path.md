@@ -433,8 +433,15 @@ configuration file at login, so a file that an editor replaces is not seen.
 | t028 | A session menu: lock, log out, restart and shut down | Only actions Sophia grants are offered, each destructive one asks first, and a refusal is shown |
 | t029 | A short overlay when the volume changes | It appears for a change made anywhere, leaves by itself, takes no input, and never appears during a lock |
 
-- t028 needs session actions granted to a bar, and t029 needs a surface that opens
-  without a click. Check the current shell contract for both before any design.
+- t028 waits for Sophia. From a reading of `2f3a7c962`, with nothing run, a bar has
+  no way to ask for a lock, and log out works only through a window manager that
+  offers it. Restart and shut down do not exist in Sophia. Lock and log out need a
+  new bar permission. Restart and shut down need a separate decision, since they
+  are new authority over the host.
+- t029 waits for Sophia too. The same reading found that a bar may open a popout
+  without a click, but an open popout swallows the next click elsewhere on its
+  output. It needs a popout that ignores the pointer. Lom must also treat the first
+  volume after an unlock as a starting point, not as a change.
 - Themes and settings stay in KDL. CSS is out of scope.
 - No click, scroll or timer runs a shell command. A custom control uses an action
   that Sophia already grants.
