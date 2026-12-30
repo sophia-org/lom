@@ -838,10 +838,13 @@ fn the_bar_survives_a_popout_that_session_closes_at_any_moment() {
 /// A bar frame that Session holds, and a click made while it waits.
 fn clicked_during_a_frame() -> Session {
     let mut session = Session::start();
+    // The peer can report the first scene before Lom consumes Presented.
+    // Wait for the next commit so the click belongs to the held frame.
+    let next = session.service().next_candidate_generation;
     session.control(Control::HoldFrame(true));
     session.tick();
-    session.until("no frame in flight", |service| {
-        !service.presentations.is_empty()
+    session.until("the clock update was never submitted", |service| {
+        service.next_candidate_generation > next && !service.presentations.is_empty()
     });
     session.control(Control::Click(0, 0));
     session.until("the click was lost", |service| {
