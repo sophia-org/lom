@@ -28,6 +28,7 @@ nix = { version = "0.31.4", default-features = false, features = ["socket"], opt
 [features]
 experimental-panel-sheet = ["sophia-shell-client/experimental-panel-sheet", "dep:linux-raw-sys", "sophia-shell-gpu/experimental-panel-sheet", "dep:nix", "dep:rustix", "rustix/fs", "rustix/event"]
 experimental-panel-transfer = ["sophia-shell-client/experimental-panel-transfer", "dep:linux-raw-sys", "dep:rustix"]
+experimental-panel-pull = ["experimental-frame-transactions", "sophia-shell-client/experimental-panel-pull"]
 # Enables the explicit owned-ring frame transaction entry.
 experimental-frame-transactions = []
 # Paired desktop package whose Session permits terminal-only lean frames.
@@ -75,12 +76,12 @@ wgpu = { version = "28.0", default-features = false, features = ["vulkan", "wgsl
 imaging_vello_cpu = "0.0.1"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 # A single signed SDK supplies session readiness, image custody and the panel carrier.
-sophia-shell-protocol = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "0993ca2ed2b45d734fe958a9c2bbc5a703887fa9" }
-sophia-shell-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "0993ca2ed2b45d734fe958a9c2bbc5a703887fa9" }
-sophia-service-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "0993ca2ed2b45d734fe958a9c2bbc5a703887fa9" }
-sophia-launch-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "0993ca2ed2b45d734fe958a9c2bbc5a703887fa9" }
-sophia-9p-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "0993ca2ed2b45d734fe958a9c2bbc5a703887fa9" }
-sophia-image-producer = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "0993ca2ed2b45d734fe958a9c2bbc5a703887fa9" }
+sophia-shell-protocol = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "5ce15403363bd392c4109b83c58662fa6b62b62e" }
+sophia-shell-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "5ce15403363bd392c4109b83c58662fa6b62b62e" }
+sophia-service-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "5ce15403363bd392c4109b83c58662fa6b62b62e" }
+sophia-launch-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "5ce15403363bd392c4109b83c58662fa6b62b62e" }
+sophia-9p-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "5ce15403363bd392c4109b83c58662fa6b62b62e" }
+sophia-image-producer = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "5ce15403363bd392c4109b83c58662fa6b62b62e" }
 
 [dev-dependencies]
 masonry_testing = { git = "https://github.com/linebender/xilem", rev = "b81d8d7a631849def6eeab282561439b963862e5", default-features = false }
@@ -96,3 +97,8 @@ required-features = ["diagnostic-cpu-reference"]
 name = "lom-cpu-region-cadence-full"
 path = "src/bin/lom-cpu-region-cadence-full.rs"
 required-features = ["diagnostic-cpu-reference"]
+
+[[bin]]
+name = "lom-pull"
+path = "src/bin/lom-pull.rs"
+required-features = ["experimental-panel-pull"]

@@ -227,6 +227,12 @@ impl RendererWorker {
         })
     }
 
+    #[cfg(feature = "experimental-panel-pull")]
+    pub(crate) fn full_frames(mut self) -> Self {
+        self.regions = false;
+        self
+    }
+
     pub(crate) fn start_cpu_until_stopped(
         stop: &AtomicBool,
         fd: BorrowedFd<'_>,

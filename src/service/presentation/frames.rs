@@ -21,7 +21,7 @@ pub(super) enum PendingFrame {
 
 impl<R: ContentRenderer> ShellService<R> {
     pub(in crate::service) fn frame_mode(&self) -> bool {
-        self.connection.welcome().selected_revision == 13
+        matches!(self.connection.welcome().selected_revision, 13 | 19)
     }
 
     pub(in crate::service) fn frame_key(
@@ -40,7 +40,11 @@ impl<R: ContentRenderer> ShellService<R> {
 
     fn eligible_frame(&self, pending: &PendingPresentation) -> bool {
         pending.update.next.popout.is_none()
-            && pending.uploads == 0
+            && (pending.uploads == 0
+                || (self.pull_mode()
+                    && pending.uploads == 1
+                    && pending.accepted
+                    && pending.offer.is_none()))
             && pending.update.jobs.len() <= 1
             && pending.update.old.len() <= 1
             && (!self.renderer.supports_regions() || pending.update.tiled)
@@ -109,6 +113,9 @@ impl<R: ContentRenderer> ShellService<R> {
         }
         let index = pending.panel;
         let eligible = self.eligible_frame(pending);
+        if self.pull_mode() && (!eligible || self.panels[index].frame.legacy) {
+            return Err("pull requires a retained frame".into());
+        }
         let frame = &mut self.panels[index].frame;
         // Establish the unchanged region plan before Open; an active unsupported update drains permanently.
         if !eligible && frame.stream.key().is_some() {
@@ -198,6 +205,12 @@ impl<R: ContentRenderer> ShellService<R> {
         copying: bool,
     ) -> Result<bool, String> {
         if !pending.targets_prepared {
+            if self.pull_mode() {
+                // This launch cannot allocate a second surface for a popout.
+                pending
+                    .targets
+                    .retain(|t| !matches!(t.message, crate::update::Msg::TogglePopout(_)));
+            }
             self.panels[pending.panel].target_generations.prepare(
                 &pending.model,
                 &mut pending.targets,
@@ -290,6 +303,9 @@ impl<R: ContentRenderer> ShellService<R> {
                 n + usize::from(copying) * 152 > self.limits.max_candidate_bytes.min(8192) as usize
             })
         {
+            if self.pull_mode() {
+                return Err("pull commit exceeds the frame grant".into());
+            }
             self.panels[index].frame.legacy = true;
             return Ok(true);
         }
@@ -466,6 +482,9 @@ impl<R: ContentRenderer> ShellService<R> {
             .stream
             .observe(&record)
             .map_err(|e| format!("frame observation: {e}"))?;
+        if self.pull_mode() && matches!(record, ShellFrameRecord::Refused { .. }) {
+            return Err("pull frame refused".into());
+        }
         match record {
             ShellFrameRecord::Outcome {
                 transaction,

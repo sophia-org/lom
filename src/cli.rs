@@ -242,3 +242,13 @@ pub fn run_panel_trial(args: Vec<std::ffi::OsString>) -> Result<(), String> {
     result
         .inspect_err(|error| crate::panel_evidence::record(format_args!("event=end error={error}")))
 }
+
+/// Run the protected one-output CPU bar without a legacy transport.
+///
+/// # Safety
+/// Only the protected entry at process startup may take the exclusive
+/// initialized source. No competing access during painting or fork.
+#[cfg(feature = "experimental-panel-pull")]
+pub unsafe fn run_pull() -> Result<(), String> {
+    serve::run(serve::Entry::Pull, Some(false), Some(Renderer::Cpu))
+}

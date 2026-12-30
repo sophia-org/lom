@@ -405,3 +405,59 @@ fn the_real_copy_reference_worker_offers_the_direct_fill_peer_bytes() {
     assert!(direct.iter().any(|byte| *byte != 0), "rendered, not blank");
     assert_eq!(copy, direct);
 }
+
+#[cfg(feature = "experimental-panel-pull")]
+#[test]
+fn cancelled_pull_preserves_current_and_retries_only_a_new_generation() {
+    // Exercise the real scheduler after the SDK has settled the cancelled loan.
+    let mut h = harness();
+    let panel = &mut h.service.panels[0];
+    let current = regions::Placement {
+        slot: 0,
+        rect: regions::full_rect(8, 48),
+    };
+    panel.current.panel[0] = Some(current);
+    panel.resources[0].state = ResourceState::Resident;
+    panel.resources[0].id = 1;
+    panel.resources[1].state = ResourceState::Staging;
+    panel.resources[1].id = 2;
+    panel.resources[1].bytes = 8 * 48 * 4;
+    panel.dirty = false;
+    let resource = ContentResourceId {
+        id: 2,
+        generation: 1,
+    };
+    let now = Instant::now();
+    assert!(panel.retry_cancelled_pull(0, resource, now).is_err());
+    assert!(
+        panel
+            .retry_cancelled_pull(
+                1,
+                ContentResourceId {
+                    generation: 2,
+                    ..resource
+                },
+                now
+            )
+            .is_err()
+    );
+    panel.retry_cancelled_pull(1, resource, now).unwrap();
+    assert!(panel.retry_cancelled_pull(1, resource, now).is_err());
+    assert!(panel.resources[0].state == ResourceState::Resident);
+    assert_eq!(panel.current.panel[0], Some(current));
+    let slot = panel.resources[1];
+    assert!(slot.state == ResourceState::Free);
+    assert!(slot.release_deadline.is_none());
+    assert_eq!((slot.id, slot.generation, slot.bytes), (2, 2, 0));
+    assert_eq!(panel.retry_at, Some(now + Duration::from_millis(500)));
+    assert!(panel.dirty);
+    assert_eq!(h.service.step().unwrap(), 0);
+    assert_eq!(h.service.renderer.jobs, 0);
+    assert!(h.service.presentations.is_empty());
+    h.service.panels[0].retry_at = Some(Instant::now());
+    h.lent();
+    assert_eq!(h.service.renderer.jobs, 1);
+    let upload = h.service.fill_target(0, 1, None).upload;
+    assert_eq!((upload.resource, upload.resource_generation), (2, 2));
+    assert_eq!(h.finish(), 0);
+}
