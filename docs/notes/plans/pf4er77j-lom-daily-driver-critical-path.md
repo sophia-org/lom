@@ -407,6 +407,29 @@ Minimal appearance/configuration parity remain parallel scopes. Each provider
 needs its own authority and bounded lifecycle. They must not expand the
 critical-path contract or turn fixture values into purported live data.
 
+### Interface steps: t015 and t024 through t026
+
+Mason accepted these steps on 2026-12-30. They follow a comparison of Lom's
+documentation with ironbar `e2910c7`. The accepted order is the `network` module
+(Sophia t110), t015, t014, t011, t013, then t024, t025 and t026.
+
+| Task | Adds | Exit |
+| --- | --- | --- |
+| t015 | Icons and images, font choice, rounded corners, borders, shadows, and shortening for long text | Each setting is parsed, bounded, documented and shown in a reviewed snapshot, and Minimal's default look does not change |
+| t024 | Hover and pressed styles, tooltips, wheel steps, and dragging a slider | Each works from real pointer events in a guest session, and stops cleanly when the pointer leaves or the popout closes |
+| t025 | Buttons, labels, sliders and popouts that a user writes in KDL | An example file builds one of each, and an action outside the grant is refused |
+| t026 | Show and hide animations, and bar auto-hide | The extra redraw cost is measured and accepted, and an idle bar draws nothing |
+
+- Themes and settings stay in KDL. CSS is out of scope.
+- No click, scroll or timer runs a shell command. A custom control uses an action
+  that Sophia already grants.
+- Icon and font files need a bounded source that works on every platform. t015
+  must name it before it reads any file.
+- t024 begins by recording which pointer events Sophia gives a bar on each
+  platform. A missing event is a Sophia contract change, agreed there first.
+- A different bar for each screen needs a stable output name from Sophia. No task
+  covers it yet.
+
 ### t016 through t018
 
 Pair t016 with Sophia t102: measure the CPU-byte path before admitting shared
@@ -448,7 +471,7 @@ handle, but the follow-up trace found that unchanged CPU placements still incur
 composition and EGL upload work. Retention saves client redraw and Session
 ingestion work only; extra placement cost must be measured.
 
-t018 broad ironbar parity remains deferred to a user-prioritized compatibility
+t018 covers ironbar parity beyond the tasks above. It remains deferred to a user-prioritized compatibility
 list after daily-driver acceptance.
 
 ### t019
