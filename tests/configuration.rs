@@ -269,3 +269,27 @@ fn icons_and_truncation_are_explicit_and_bounded() {
     }
     assert!(parse("icons \"yes\"", "focused \"f\"").is_err());
 }
+
+#[test]
+fn borders_and_corners_cascade_and_are_bounded() {
+    let theme = |body: &str| parse_theme(&format!("version 1\ntheme \"t\" {{ {body}; }}"));
+    let config = parse_config(support::CONFIG).unwrap();
+    let plain = theme("defaults { gap 1; }").unwrap();
+    assert!(!plain.resolve(&config.modules[0]).framed());
+    let framed = theme(
+        "defaults { corner-radius 6; }; module \"clock\" { border-width 2; border-color \"#010203\"; }",
+    )
+    .unwrap();
+    let clock = framed.resolve(&config.modules[5]);
+    assert_eq!((clock.corner_radius, clock.border_width), (6, 2));
+    assert_eq!(clock.border_color, lom::config::Color([1, 2, 3]));
+    assert_eq!(framed.resolve(&config.modules[0]).border_width, 0);
+    for bad in [
+        "border-width 9",
+        "corner-radius 65",
+        "corner-radius -1",
+        "border-color \"red\"",
+    ] {
+        assert!(theme(&format!("defaults {{ {bad}; }}")).is_err(), "{bad}");
+    }
+}

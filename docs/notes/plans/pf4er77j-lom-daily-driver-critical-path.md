@@ -432,9 +432,10 @@ configuration file at login, so a file that an editor replaces is not seen.
 - Icons come from a small font built into Lom, so no icon file is read and every
   platform shows the same ones. A user's own icon or font file still needs a
   bounded source, which t015 must name first.
-- t015 progress, 2026-12-30: `icons` and `truncate` are built, with a reviewed
-  snapshot. Font choice, rounded corners, borders, shadows and images remain. The
-  icons have not been seen on a native panel.
+- t015 progress, 2026-12-30: `icons`, `truncate`, borders and rounded corners are
+  built, with reviewed snapshots. Font choice, shadows and images remain. None of
+  it has been seen on a native panel. Sophia mounts only the configuration file for
+  a bar, so a font other than the bundled one needs a grant from Sophia first.
 - t024 begins by recording which pointer events Sophia gives a bar on each
   platform. A missing event is a Sophia contract change, agreed there first.
 - A different bar for each screen needs a stable output name from Sophia. No task

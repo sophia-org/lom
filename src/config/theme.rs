@@ -40,6 +40,18 @@ pub struct Style {
     pub padding: u32,
     /// Use the bundled bold face.
     pub bold: bool,
+    /// Border color.
+    pub border_color: Color,
+    /// Border width in logical pixels; zero draws none.
+    pub border_width: u32,
+    /// Corner radius in logical pixels.
+    pub corner_radius: u32,
+}
+impl Style {
+    /// Whether a module gets its own box instead of plain text on the panel.
+    pub fn framed(&self) -> bool {
+        self.border_width > 0 || self.corner_radius > 0
+    }
 }
 impl Default for Style {
     fn default() -> Self {
@@ -53,6 +65,9 @@ impl Default for Style {
             gap: 13,
             padding: 7,
             bold: false,
+            border_color: Color([102, 153, 204]),
+            border_width: 0,
+            corner_radius: 0,
         }
     }
 }
@@ -78,6 +93,12 @@ pub struct StyleOverride {
     pub padding: Option<u32>,
     /// Weight replacement.
     pub bold: Option<bool>,
+    /// Border color replacement.
+    pub border_color: Option<Color>,
+    /// Border width replacement.
+    pub border_width: Option<u32>,
+    /// Corner radius replacement.
+    pub corner_radius: Option<u32>,
 }
 impl StyleOverride {
     fn apply(&self, style: &mut Style) {
@@ -107,6 +128,15 @@ impl StyleOverride {
         }
         if let Some(v) = self.bold {
             style.bold = v;
+        }
+        if let Some(v) = self.border_color {
+            style.border_color = v;
+        }
+        if let Some(v) = self.border_width {
+            style.border_width = v;
+        }
+        if let Some(v) = self.corner_radius {
+            style.corner_radius = v;
         }
     }
 }
@@ -202,7 +232,7 @@ fn patch(source: &str, node: &kdl::KdlNode) -> Result<StyleOverride, ConfigError
     for child in children(source, node)? {
         unique(source, child, &mut seen)?;
         match child.name().value() {
-            "background" | "foreground" | "selected" | "active" | "urgent" => {
+            "background" | "foreground" | "selected" | "active" | "urgent" | "border-color" => {
                 let color = Color::parse(&string(source, child)?)
                     .ok_or_else(|| error(source, child, "expected #rrggbb color"))?;
                 match child.name().value() {
@@ -210,12 +240,15 @@ fn patch(source: &str, node: &kdl::KdlNode) -> Result<StyleOverride, ConfigError
                     "foreground" => patch.foreground = Some(color),
                     "selected" => patch.selected = Some(color),
                     "active" => patch.active = Some(color),
+                    "border-color" => patch.border_color = Some(color),
                     _ => patch.urgent = Some(color),
                 }
             }
             "font-size" => patch.font_size = Some(number(source, child, 6, 96)? as u32),
             "gap" => patch.gap = Some(number(source, child, 0, 128)? as u32),
             "padding" => patch.padding = Some(number(source, child, 0, 128)? as u32),
+            "border-width" => patch.border_width = Some(number(source, child, 0, 8)? as u32),
+            "corner-radius" => patch.corner_radius = Some(number(source, child, 0, 64)? as u32),
             "bold" => patch.bold = Some(boolean(source, child)?),
             _ => return Err(error(source, child, "unknown theme property")),
         }

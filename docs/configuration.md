@@ -143,6 +143,13 @@ theme "minimal" {
 Resolution is defaults → module kind → configured instance, independent of
 source order. Duplicate fields/overrides, unknown kinds, invalid colors and
 instance names absent from the panel are rejected. Colors use `#rrggbb` only.
+`border-width` (0–8), `border-color` and `corner-radius` (0–64) put a module in its
+own box, in logical pixels. Width and radius are zero by default, which leaves
+the look unchanged. A box is as tall as the panel and adds `padding` at both ends
+of the text, and `gap` then also separates modules in `start` and `center`. Each
+workspace gets its own box. Popouts keep square corners. Each group still has one
+third of the panel, so wide boxes can be cut off on a narrow screen.
+
 Font sizes are 6–96 logical pixels, gaps/padding 0–128. `bold` is a KDL boolean.
 The regular and bold DejaVu Sans Mono faces are explicitly bundled and registered;
 preview layout does not discover system fonts. The supplied fixture's musical
@@ -150,8 +157,8 @@ note and diamond are glyphs from that font, not fetched tray icons.
 
 `selected` colors an active workspace's background, `active` its bottom strip
 and the calendar's today cell; visible workspaces have a foreground-colored
-strip; urgent fill takes precedence over the selected fill. Square corners and
-no decorative border/shadow match Minimal. This tranche does not yet implement
+strip; urgent fill takes precedence over the selected fill. By default,
+square corners and no decorative border/shadow match Minimal. This tranche does not yet implement
 GTK's hover/pressed selector cascade, transitions, arbitrary font selection or
 all of ironbar's typography options. Fixture styling is not evidence of an
 admitted pointer/hover stream.

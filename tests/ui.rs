@@ -508,3 +508,29 @@ fn icons_and_shortened_text_have_a_reviewable_snapshot() {
     }
     snapshot("icons", &sheet);
 }
+
+#[test]
+fn borders_and_corners_keep_every_button_and_have_a_reviewable_snapshot() {
+    let mut plain = PreviewDriver::new(support::model(), 3200, 56, 2.0, false).unwrap();
+    let mut model = support::model();
+    let theme = support::THEME.replace(
+        "defaults {",
+        "defaults { corner-radius 8; border-width 1; border-color \"#4a4a4a\";",
+    );
+    model.theme = lom::config::parse_theme(&theme.replace(
+        "module \"clock\" {",
+        "module \"clock\" { background \"#26384a\"; border-color \"#6699cc\";",
+    ))
+    .unwrap();
+    let mut driver = PreviewDriver::new(model, 3200, 56, 2.0, false).unwrap();
+    let actions = |driver: &mut PreviewDriver| -> Vec<_> {
+        let targets = driver.scene_and_targets().1.into_iter();
+        targets
+            .map(|target| (target.message, target.action))
+            .collect()
+    };
+    let expected = actions(&mut plain);
+    assert_eq!(expected.len(), 5);
+    assert_eq!(actions(&mut driver), expected);
+    snapshot("frames", &raster(&mut driver));
+}

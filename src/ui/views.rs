@@ -84,6 +84,44 @@ fn control(
     .corner_radius(0.px())
     .border_width(0.px())
 }
+/// A panel button, which carries its module's border and corners itself.
+fn panel_control(
+    value: String,
+    style: &Style,
+    message: Msg,
+    height: f64,
+    fill: ModelColor,
+) -> BoxView {
+    let button = control(value, style, message, height);
+    if !style.framed() {
+        return button.background_color(color(fill)).boxed();
+    }
+    button
+        .corner_radius(f64::from(style.corner_radius).px())
+        .border(
+            color(style.border_color),
+            f64::from(style.border_width).px(),
+        )
+        .background_color(color(fill))
+        .boxed()
+}
+/// Text on the panel, in its own box when the theme gives it one.
+fn panel_text(value: String, style: &Style, height: f64, fill: ModelColor) -> BoxView {
+    let content = text(value, style);
+    if !style.framed() {
+        return content.boxed();
+    }
+    sized_box(flex_row((content,)))
+        .padding(Padding::horizontal(f64::from(style.padding).px()))
+        .height(height.px())
+        .corner_radius(f64::from(style.corner_radius).px())
+        .border(
+            color(style.border_color),
+            f64::from(style.border_width).px(),
+        )
+        .background_color(color(fill))
+        .boxed()
+}
 
 /// Produce a complete panel view from current state. Dimensions are local preview facts.
 pub fn panel_view(model: &Model, width: f64, height: f64) -> impl WidgetView<UiState> + use<> {
@@ -117,19 +155,26 @@ pub fn panel_view(model: &Model, width: f64, height: f64) -> impl WidgetView<UiS
                                         crate::modules::workspace_colors(entry, &style);
                                     let content: BoxView =
                                         if let Some(action) = entry.action.filter(|a| *a != 0) {
-                                            control(
+                                            let message = Msg::ActivateWorkspace {
+                                                owner: id,
+                                                epoch: model.workspaces.epoch,
+                                                generation: model.workspaces.generation,
+                                                indicator: entry.id,
+                                                action,
+                                            };
+                                            let height = f64::from(model.config.height);
+                                            if style.framed() {
+                                                panel_control(title, &style, message, height, fill)
+                                            } else {
+                                                control(title, &style, message, height).boxed()
+                                            }
+                                        } else if style.framed() {
+                                            panel_text(
                                                 title,
                                                 &style,
-                                                Msg::ActivateWorkspace {
-                                                    owner: id,
-                                                    epoch: model.workspaces.epoch,
-                                                    generation: model.workspaces.generation,
-                                                    indicator: entry.id,
-                                                    action,
-                                                },
                                                 f64::from(model.config.height),
+                                                fill,
                                             )
-                                            .boxed()
                                         } else {
                                             sized_box(text(title, &style))
                                                 .padding(Padding::horizontal(
@@ -141,6 +186,18 @@ pub fn panel_view(model: &Model, width: f64, height: f64) -> impl WidgetView<UiS
                                     let line = sized_box(label(""))
                                         .dims((Dim::Stretch, 1.px()))
                                         .background_color(color(underline));
+                                    if style.framed() {
+                                        // The corner is about half its radius wide at the line.
+                                        let clear =
+                                            style.corner_radius.div_ceil(2) + style.border_width;
+                                        let line = sized_box(line)
+                                            .padding(Padding::horizontal(f64::from(clear).px()));
+                                        return zstack((
+                                            content,
+                                            line.alignment(UnitPoint::BOTTOM),
+                                        ))
+                                        .boxed();
+                                    }
                                     zstack((content, line.alignment(UnitPoint::BOTTOM)))
                                         .background_color(color(fill))
                                         .boxed()
@@ -148,17 +205,19 @@ pub fn panel_view(model: &Model, width: f64, height: f64) -> impl WidgetView<UiS
                                 .collect();
                             flex(axis, entries).gap(0.px()).boxed()
                         }
-                        ModuleKind::Clock => control(
+                        ModuleKind::Clock => panel_control(
                             model.time.format(&config.format).to_string(),
                             &style,
                             Msg::TogglePopout(id),
                             f64::from(model.config.height),
-                        )
-                        .background_color(color(style.background))
-                        .boxed(),
-                        ModuleKind::Label => {
-                            text(modules::shorten(&config.text, config.truncate), &style).boxed()
-                        }
+                            style.background,
+                        ),
+                        ModuleKind::Label => panel_text(
+                            modules::shorten(&config.text, config.truncate),
+                            &style,
+                            f64::from(model.config.height),
+                            style.background,
+                        ),
                         _ => {
                             let observation = if model.fixture {
                                 let value = model.fixture_values.get(&config.name);
@@ -179,26 +238,28 @@ pub fn panel_view(model: &Model, width: f64, height: f64) -> impl WidgetView<UiS
                             }
                             let opens = config.kind == ModuleKind::Volume && !model.fixture;
                             match observation {
-                                Some(value) if opens => control(
+                                Some(value) if opens => panel_control(
                                     value,
                                     &style,
                                     Msg::TogglePopout(id),
                                     f64::from(model.config.height),
-                                )
-                                .background_color(color(style.background))
-                                .boxed(),
-                                value => text(
+                                    style.background,
+                                ),
+                                value => panel_text(
                                     value.unwrap_or_else(|| {
                                         format!("{} unavailable", config.kind.name())
                                     }),
                                     &style,
-                                )
-                                .boxed(),
+                                    f64::from(model.config.height),
+                                    style.background,
+                                ),
                             }
                         }
                     };
                     // Gaps belong to individual modules so kind/instance overrides remain meaningful.
-                    let spaced = !first && region == Region::End;
+                    // Framed modules need one in every group, or their borders touch.
+                    let framed = style.framed();
+                    let spaced = !first && (region == Region::End || framed);
                     first = false;
                     Some(
                         sized_box(view)
@@ -207,7 +268,12 @@ pub fn panel_view(model: &Model, width: f64, height: f64) -> impl WidgetView<UiS
                             } else {
                                 Padding::ZERO
                             })
-                            .background_color(color(style.background))
+                            // A frame paints its own fill, inside its corners.
+                            .background_color(color(if framed {
+                                model.theme.defaults.background
+                            } else {
+                                style.background
+                            }))
                             .boxed(),
                     )
                 })
