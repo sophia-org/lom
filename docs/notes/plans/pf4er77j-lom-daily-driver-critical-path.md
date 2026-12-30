@@ -430,14 +430,14 @@ configuration file at login, so a file that an editor replaces is not seen.
 | t025 | Buttons, labels, sliders and popouts that a user writes in KDL | An example file builds one of each, and an action outside the grant is refused |
 | t026 | Show and hide animations, and bar auto-hide | The extra redraw cost is measured and accepted, and an idle bar draws nothing |
 | t027 | A control center: one popout with volume, network, battery, system use and the calendar | A button opens it, each part shows live facts or says that it has none, except a missing battery, which is left out, its controls work in a guest session, and it fits every allowed output size |
-| t028 | A session menu: lock, log out, restart and shut down | Only actions Sophia grants are offered, each destructive one asks first, and a refusal is shown |
+| t028 | A session menu: lock, log out, restart and shut down | Only actions Sophia grants are offered, Sophia asks before each destructive one, and a refusal is shown |
 | t029 | A short overlay when the volume changes | It appears for a change made anywhere, leaves by itself, takes no input, and never appears during a lock |
 
 - t028 waits for Sophia. From a reading of `2f3a7c962`, with nothing run, a bar has
   no way to ask for a lock, and log out works only through a window manager that
-  offers it. Restart and shut down do not exist in Sophia. Lock and log out need a
-  new bar permission. Restart and shut down need a separate decision, since they
-  are new authority over the host.
+  offers it. Restart and shut down do not exist in Sophia. Mason accepted
+  Sophia's design for all four on 2026-12-30 (decision `k7r2wmze`). Sophia asks
+  "are you sure?", so Lom must not ask as well. Lock and log out come first.
 - t029 waits for Sophia too. The same reading found that a bar may open a popout
   without a click, but an open popout swallows the next click elsewhere on its
   output. It needs a popout that ignores the pointer. Lom must also treat the first
