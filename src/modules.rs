@@ -1,11 +1,30 @@
 //! Pure module projections shared by views and behavioral tests.
 
 use crate::{
-    config::ModuleConfig,
+    config::{ModuleConfig, Truncate},
     model::{Model, Workspace},
+    ui::icons,
 };
 use chrono::{Datelike, Days, NaiveDate};
 use sophia_service_client::protocol::{BatteryFacts, BatteryFlow, SystemFacts, Usage, VolumeFacts};
+
+/// Keep at most `limit` characters, with an ellipsis for the part left out.
+// shortcut: counts code points, so a cut can split a combined character; use
+// grapheme clusters when titles from applications arrive (t011).
+pub fn shorten(text: &str, truncate: Option<(Truncate, usize)>) -> String {
+    let length = text.chars().count();
+    let Some((part, limit)) = truncate.filter(|(_, limit)| length > *limit) else {
+        return text.into();
+    };
+    let kept = limit.saturating_sub(1);
+    let head = match part {
+        Truncate::Start => 0,
+        Truncate::Middle => kept.div_ceil(2),
+        Truncate::End => kept,
+    };
+    let tail = text.chars().skip(length - (kept - head));
+    text.chars().take(head).chain(['…']).chain(tail).collect()
+}
 
 /// Return name-sorted workspace entries after this module's filtering.
 pub fn workspaces<'a>(model: &'a Model, config: &ModuleConfig) -> Vec<(&'a Workspace, String)> {
@@ -32,12 +51,16 @@ pub fn workspaces<'a>(model: &'a Model, config: &ModuleConfig) -> Vec<(&'a Works
             _ => a.cmp(b).then(left.id.cmp(&right.id)),
         },
     );
+    // Shortened last, so the order still follows the whole names.
+    for (_, name) in &mut entries {
+        *name = shorten(name, config.truncate);
+    }
     entries
 }
 
 /// Host figures as text. A figure the host could not measure is left out, as is
 /// swap on a host without any; `None` means nothing is left to show.
-pub fn system(facts: &SystemFacts) -> Option<String> {
+pub fn system(facts: &SystemFacts, icons: bool) -> Option<String> {
     let share = |usage: Usage| {
         (usage.total_bytes != 0)
             .then(|| u128::from(usage.used_bytes) * 100 / u128::from(usage.total_bytes))
@@ -46,21 +69,29 @@ pub fn system(facts: &SystemFacts) -> Option<String> {
         (
             facts.cpu_busy_permille.map(|busy| u128::from(busy / 10)),
             "CPU",
+            icons::CPU,
         ),
-        (facts.memory.and_then(share), "RAM"),
-        (facts.swap.and_then(share), "SWAP"),
+        (facts.memory.and_then(share), "RAM", icons::MEMORY),
+        (facts.swap.and_then(share), "SWAP", icons::SWAP),
     ];
     // Two columns for each number keep the panel still between most samples.
     let text: Vec<_> = figures
         .into_iter()
-        .filter_map(|(percent, name)| percent.map(|percent| format!("{percent:>2}% {name}")))
+        .filter_map(|(percent, name, icon)| {
+            let percent = percent?;
+            Some(if icons {
+                format!("{icon} {percent:>2}%")
+            } else {
+                format!("{percent:>2}% {name}")
+            })
+        })
         .collect();
     (!text.is_empty()).then(|| text.join("  "))
 }
 
 /// Charge, power state and the host's own time estimate as text. A fact the host
 /// could not measure is left out; `None` means nothing is left to show.
-pub fn battery(facts: &BatteryFacts) -> Option<String> {
+pub fn battery(facts: &BatteryFacts, icons: bool) -> Option<String> {
     let charge = facts
         .charge_permille
         .map(|charge| format!("{:>2}%", charge / 10));
@@ -80,14 +111,42 @@ pub fn battery(facts: &BatteryFacts) -> Option<String> {
     if charge.is_none() && state.is_none() && time.is_none() {
         return None;
     }
+    if icons {
+        // An unknown charge has no picture. An empty battery would be a claim.
+        let level = facts
+            .charge_permille
+            .map(|charge| icons::BATTERY[(usize::from(charge.min(1000)) + 125) / 250]);
+        let power = state.map(|state| match state {
+            "charging" => icons::CHARGING,
+            _ => icons::PLUGGED,
+        });
+        let icon: String = level.into_iter().chain(power).collect();
+        let icon = if icon.is_empty() { "BAT".into() } else { icon };
+        let parts = [Some(icon), charge, time];
+        return Some(parts.into_iter().flatten().collect::<Vec<_>>().join(" "));
+    }
     let parts = [charge, Some("BAT".into()), state.map(Into::into), time];
     Some(parts.into_iter().flatten().collect::<Vec<_>>().join(" "))
 }
 
 /// The speakers' level as text; `None` without a default output.
-pub fn volume(facts: &VolumeFacts) -> Option<String> {
+pub fn volume(facts: &VolumeFacts, icons: bool) -> Option<String> {
     let output = &facts.output;
     output.default?;
+    if icons {
+        return Some(match (output.muted, output.level_permille) {
+            (Some(true), _) => icons::MUTED.into(),
+            (_, Some(level)) => {
+                let icon = if level < 500 {
+                    icons::QUIET
+                } else {
+                    icons::LOUD
+                };
+                format!("{icon} {:>2}%", (level + 5) / 10)
+            }
+            (_, None) => icons::LOUD.into(),
+        });
+    }
     Some(match (output.muted, output.level_permille) {
         (Some(true), _) => "muted VOL".into(),
         (_, Some(level)) => format!("{:>2}% VOL", (level + 5) / 10),

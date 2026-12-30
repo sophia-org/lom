@@ -1,4 +1,4 @@
-use super::{MONO_BOLD, MONO_REGULAR, UiState, panel_view, views::popout_view};
+use super::{ICONS, MONO_BOLD, MONO_REGULAR, UiState, panel_view, views::popout_view};
 use crate::{
     model::Model,
     update::{Effect, Msg, update},
@@ -112,6 +112,7 @@ impl PreviewDriver {
             },
         );
         root.register_fonts(Blob::new(Arc::new(MONO_BOLD.to_vec())));
+        root.register_fonts(Blob::new(Arc::new(ICONS.to_vec())));
         Ok(Self {
             state,
             view,

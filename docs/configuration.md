@@ -51,8 +51,10 @@ panel "main" {
 | `height` | `height 24` | Logical thickness, 1–512; default 42 |
 | margin object | `margin TOP RIGHT BOTTOM LEFT` | Signed logical values −512…512; default zero |
 | `popup_gap` | `popup-gap 5` | Desired logical gap, 0–512; default 5 |
+| icons | `icons #true` | Built-in icons in place of the words CPU, RAM, SWAP, BAT and VOL; default false |
 | module arrays | `start`, `center`, `end` blocks | Ordered named module nodes; default empty |
 | label content | `label "id" { text "..."; }` | Plain UTF-8; no Pango markup or dynamic script |
+| `truncate` | `truncate "end" 30` | On `label`, `focused` and `workspaces`: at most 1–256 characters, with `…` for the `start`, `middle` or `end`; default is no limit |
 | workspace `name_map` | `name-map { name "old" "new"; }` | Display names only; action identity does not change |
 | `hidden`, `all_monitors` | `hidden "name"`, `all-monitors #true` | Names omitted; current output only by default |
 | workspace sort | implicit | Numeric displayed labels first, then lexical labels; stable ID tie-break |
@@ -82,6 +84,14 @@ popout also mutes and chooses the default devices. It offers only what the host
 allows, and shows a change once Sophia reports it. Without the action grant the
 controls still appear, but a click does nothing.
 
+With `icons #true` on the panel, these three modules show an icon first and leave
+the words out: `sys-info` has one for each figure, `battery` shows its level in
+quarters and whether it is charging or plugged in, and `volume` shows muted, quiet
+or loud. If the host does not report a charge, no battery level is drawn. Lom draws
+the icons itself from a small font built into the program, so it reads no icon
+theme or image file. An icon takes the module's text colour and size. The popouts
+still use words.
+
 The current clock consumes explicit offset-bearing time observations. Locale
 and timezone discovery, real-time scheduling and locale-sensitive calendars are
 not integrated yet; the calendar uses Chrono's English month/day presentation.
@@ -99,7 +109,7 @@ panel); thickness is `ceil(height × scale)`.
 
 Unknown or unsupported settings are errors, not ignored compatibility promises.
 This includes scripts, favorites, profiles, automatic hiding, tooltips, images,
-custom widgets, CSS, layer-shell `layer`, connector selectors, reservations and
+custom widgets, icon themes, CSS, layer-shell `layer`, connector selectors, reservations and
 service actions. Native output facts do not currently supply ironbar's connector
 names, so monitor mapping cannot be inferred from a name. `icon_size`, battery
 formatting and per-service options remain work for their actual module adapters.

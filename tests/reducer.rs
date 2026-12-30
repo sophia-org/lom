@@ -201,7 +201,7 @@ fn system_figures_leave_out_what_the_host_did_not_measure() {
         memory: usage(u64::MAX / 2, u64::MAX),
         swap: usage(3, 3),
     };
-    let text = |facts: &SystemFacts| lom::modules::system(facts);
+    let text = |facts: &SystemFacts| lom::modules::system(facts, false);
     assert_eq!(text(&facts).unwrap(), " 5% CPU  49% RAM  100% SWAP");
     facts.cpu_busy_permille = None;
     facts.swap = usage(0, 0);
@@ -221,12 +221,15 @@ fn system_figures_leave_out_what_the_host_did_not_measure() {
 fn battery_text_says_only_what_the_host_measured() {
     use sophia_service_client::protocol::{BatteryFacts, BatteryFlow::*};
     let text = |charge_permille, flow, time_left_seconds| {
-        lom::modules::battery(&BatteryFacts {
-            charge_permille,
-            flow,
-            external_power: None,
-            time_left_seconds,
-        })
+        lom::modules::battery(
+            &BatteryFacts {
+                charge_permille,
+                flow,
+                external_power: None,
+                time_left_seconds,
+            },
+            false,
+        )
     };
     for (charge, flow, time, expected) in [
         (Some(991), Some(Holding), None, "99% BAT plugged in"),
@@ -245,10 +248,13 @@ fn battery_text_says_only_what_the_host_measured() {
     }
     assert_eq!(text(None, Some(Discharging), None), None);
     let power = |external_power| {
-        lom::modules::battery(&BatteryFacts {
-            external_power,
-            ..BatteryFacts::default()
-        })
+        lom::modules::battery(
+            &BatteryFacts {
+                external_power,
+                ..BatteryFacts::default()
+            },
+            false,
+        )
     };
     assert_eq!(power(Some(true)).unwrap(), "BAT plugged in");
     assert_eq!(power(Some(false)), None);
@@ -257,4 +263,57 @@ fn battery_text_says_only_what_the_host_measured() {
     let facts = BatteryFacts::default();
     assert!(update(&mut model, Msg::Battery(Some(facts))).is_empty());
     assert_eq!(model.battery, Some(facts));
+}
+
+#[test]
+fn icons_replace_words_without_claiming_an_unknown_charge() {
+    use sophia_service_client::protocol::{BatteryFacts, BatteryFlow::*, SystemFacts};
+    let text = |charge_permille, flow, time_left_seconds| {
+        let facts = BatteryFacts {
+            charge_permille,
+            flow,
+            external_power: None,
+            time_left_seconds,
+        };
+        lom::modules::battery(&facts, true)
+    };
+    for (charge, flow, time, expected) in [
+        (Some(0), Some(Discharging), None, "\u{e003}  0%"),
+        (Some(124), Some(Discharging), None, "\u{e003} 12%"),
+        (Some(125), Some(Discharging), None, "\u{e004} 12%"),
+        (
+            Some(620),
+            Some(Charging),
+            Some(5400),
+            "\u{e005}\u{e008} 62% 1:30",
+        ),
+        (Some(1000), Some(Full), None, "\u{e007}\u{e009} 100%"),
+        (None, Some(Charging), None, "\u{e008}"),
+        (None, None, Some(60), "BAT 0:01"),
+    ] {
+        assert_eq!(text(charge, flow, time).unwrap(), expected);
+    }
+    assert_eq!(text(None, Some(Discharging), None), None);
+    let system = SystemFacts {
+        cpu_busy_permille: Some(57),
+        ..SystemFacts::default()
+    };
+    assert_eq!(lom::modules::system(&system, true).unwrap(), "\u{e000}  5%");
+}
+
+#[test]
+fn long_text_keeps_the_chosen_part_within_its_limit() {
+    use lom::{config::Truncate::*, modules::shorten};
+    for (part, limit, expected) in [
+        (End, 5, "Прив…"),
+        (Start, 5, "…мир!"),
+        (Middle, 5, "Пр…р!"),
+        (Middle, 4, "Пр…!"),
+        (End, 1, "…"),
+        (Start, 1, "…"),
+        (End, 12, "Привет, мир!"),
+    ] {
+        assert_eq!(shorten("Привет, мир!", Some((part, limit))), expected);
+    }
+    assert_eq!(shorten("Привет, мир!", None), "Привет, мир!");
 }

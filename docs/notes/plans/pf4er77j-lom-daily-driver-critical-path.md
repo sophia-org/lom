@@ -429,8 +429,12 @@ configuration file at login, so a file that an editor replaces is not seen.
 - Themes and settings stay in KDL. CSS is out of scope.
 - No click, scroll or timer runs a shell command. A custom control uses an action
   that Sophia already grants.
-- Icon and font files need a bounded source that works on every platform. t015
-  must name it before it reads any file.
+- Icons come from a small font built into Lom, so no icon file is read and every
+  platform shows the same ones. A user's own icon or font file still needs a
+  bounded source, which t015 must name first.
+- t015 progress, 2026-12-30: `icons` and `truncate` are built, with a reviewed
+  snapshot. Font choice, rounded corners, borders, shadows and images remain. The
+  icons have not been seen on a native panel.
 - t024 begins by recording which pointer events Sophia gives a bar on each
   platform. A missing event is a Sophia contract change, agreed there first.
 - A different bar for each screen needs a stable output name from Sophia. No task

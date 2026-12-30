@@ -60,7 +60,7 @@ pub(crate) fn color(value: ModelColor) -> Color {
 type BoxView = Box<AnyWidgetView<UiState>>;
 fn text(value: String, style: &Style) -> impl WidgetView<UiState> + use<> {
     label(value)
-        .font("DejaVu Sans Mono")
+        .font("DejaVu Sans Mono, Lom Icons")
         .text_size(style.font_size as f32)
         .weight(if style.bold {
             FontWeight::BOLD
@@ -156,14 +156,19 @@ pub fn panel_view(model: &Model, width: f64, height: f64) -> impl WidgetView<UiS
                         )
                         .background_color(color(style.background))
                         .boxed(),
-                        ModuleKind::Label => text(config.text.clone(), &style).boxed(),
+                        ModuleKind::Label => {
+                            text(modules::shorten(&config.text, config.truncate), &style).boxed()
+                        }
                         _ => {
                             let observation = if model.fixture {
-                                model.fixture_values.get(&config.name).cloned()
+                                let value = model.fixture_values.get(&config.name);
+                                value.map(|value| modules::shorten(value, config.truncate))
                             } else if config.kind == ModuleKind::SysInfo {
-                                model.system.as_ref().and_then(modules::system)
+                                let facts = model.system.as_ref();
+                                facts.and_then(|facts| modules::system(facts, model.config.icons))
                             } else if config.kind == ModuleKind::Battery {
-                                model.battery.as_ref().and_then(modules::battery)
+                                let facts = model.battery.as_ref();
+                                facts.and_then(|facts| modules::battery(facts, model.config.icons))
                             } else if config.kind == ModuleKind::Volume {
                                 volume_button(model)
                             } else {
@@ -233,7 +238,7 @@ pub fn panel_view(model: &Model, width: f64, height: f64) -> impl WidgetView<UiS
 /// The panel's volume text, which is also a button, for a live observation.
 pub(super) fn volume_button(model: &Model) -> Option<String> {
     let volume = model.volume.as_ref().filter(|_| !model.fixture)?;
-    modules::volume(&volume.facts)
+    modules::volume(&volume.facts, model.config.icons)
 }
 
 /// The open popout's messages, in the order of its buttons.

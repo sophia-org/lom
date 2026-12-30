@@ -240,3 +240,32 @@ fn protected_image_source_is_explicit_and_defaults_to_the_owned_ring() {
         assert!(lom::config::parse_shell_config(&configured).is_err());
     }
 }
+
+#[test]
+fn icons_and_truncation_are_explicit_and_bounded() {
+    let parse = |panel: &str, module: &str| {
+        parse_config(&format!(
+            "version 1\npanel \"p\" {{ {panel}; start {{ {module}; }}; }}"
+        ))
+    };
+    let plain = parse("height 24", "focused \"f\"").unwrap();
+    assert!(!plain.icons);
+    assert_eq!(plain.modules[0].truncate, None);
+    let set = parse("icons #true", "focused \"f\" { truncate \"middle\" 30; }").unwrap();
+    assert!(set.icons);
+    assert_eq!(
+        set.modules[0].truncate,
+        Some((lom::config::Truncate::Middle, 30))
+    );
+    for module in [
+        "focused \"f\" { truncate \"end\"; }",
+        "focused \"f\" { truncate \"end\" 0; }",
+        "focused \"f\" { truncate \"end\" 257; }",
+        "focused \"f\" { truncate \"left\" 9; }",
+        "focused \"f\" { truncate 9 \"end\"; }",
+        "clock \"c\" { truncate \"end\" 9; }",
+    ] {
+        assert!(parse("height 24", module).is_err(), "{module}");
+    }
+    assert!(parse("icons \"yes\"", "focused \"f\"").is_err());
+}

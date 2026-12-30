@@ -119,6 +119,17 @@ impl ModuleKind {
     }
 }
 
+/// The part of a long text that an ellipsis replaces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Truncate {
+    /// The beginning.
+    Start,
+    /// The middle.
+    Middle,
+    /// The end.
+    End,
+}
+
 /// Validated module settings. Names are unique within a panel.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ModuleConfig {
@@ -144,6 +155,8 @@ pub struct ModuleConfig {
     pub all_monitors: bool,
     /// Hide the fixture-backed module when its observation is absent.
     pub visible_when_available: bool,
+    /// Where to shorten long text, and the most characters to keep.
+    pub truncate: Option<(Truncate, usize)>,
 }
 
 /// One desired panel. Sizes are logical, not acknowledged native allocations.
@@ -163,6 +176,8 @@ pub struct PanelConfig {
     pub margins: [i32; 4],
     /// Logical gap from panel to popout.
     pub popup_gap: u32,
+    /// Show bundled icons in place of the fixed words CPU, RAM, SWAP, BAT and VOL.
+    pub icons: bool,
     /// Ordered module configuration.
     pub modules: Vec<ModuleConfig>,
 }

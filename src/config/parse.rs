@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 
 use kdl::{KdlDocument, KdlNode, KdlValue};
 
-use super::{ModuleConfig, ModuleKind, PanelConfig, Position, Region, Renderer};
+use super::{ModuleConfig, ModuleKind, PanelConfig, Position, Region, Renderer, Truncate};
 
 /// Configuration error with one-based source position.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -143,6 +143,7 @@ pub(crate) fn parse_panel(source: &str, node: &KdlNode) -> Result<PanelConfig, C
         height: 42,
         margins: [0; 4],
         popup_gap: 5,
+        icons: false,
         modules: Vec::new(),
     };
     let mut seen = BTreeSet::new();
@@ -176,6 +177,7 @@ pub(crate) fn parse_panel(source: &str, node: &KdlNode) -> Result<PanelConfig, C
                 }
             }
             "height" => panel.height = number(source, child, 1, 512)? as u32,
+            "icons" => panel.icons = boolean(source, child)?,
             "popup-gap" => panel.popup_gap = number(source, child, 0, 512)? as u32,
             "margin" => {
                 leaf(source, child)?;
@@ -232,12 +234,27 @@ fn parse_module(source: &str, node: &KdlNode, region: Region) -> Result<ModuleCo
         hidden: Vec::new(),
         all_monitors: false,
         visible_when_available: false,
+        truncate: None,
     };
     let mut seen = BTreeSet::new();
     for child in node.children().map_or(&[][..], |d| d.nodes()) {
         unique(source, child, &mut seen)?;
         match (kind, child.name().value()) {
             (ModuleKind::Label, "text") => config.text = string(source, child)?,
+            (ModuleKind::Label | ModuleKind::Focused | ModuleKind::Workspaces, "truncate") => {
+                leaf(source, child)?;
+                let values = args(source, child, 2)?;
+                let part = match values[0].as_string() {
+                    Some("start") => Truncate::Start,
+                    Some("middle") => Truncate::Middle,
+                    Some("end") => Truncate::End,
+                    _ => return Err(error(source, child, "expected start, middle or end")),
+                };
+                let limit = values[1].as_integer().filter(|n| (1..=256).contains(n));
+                let limit =
+                    limit.ok_or_else(|| error(source, child, "expected 1 to 256 characters"))?;
+                config.truncate = Some((part, limit as usize));
+            }
             (ModuleKind::Clock, "format" | "format-popup") => {
                 let value = string(source, child)?;
                 let sample = chrono::DateTime::parse_from_rfc3339("2026-09-12T12:30:00Z")

@@ -123,10 +123,17 @@ pub(crate) fn panel_changes(left: &Model, right: &Model) -> PanelChanges {
                 {
                     return PanelChanges::Full;
                 }
+                // Equal on both sides, or the whole panel has already changed.
+                let icons = left.config.icons;
                 let text = |model: &Model| match config.kind {
-                    ModuleKind::Battery => model.battery.as_ref().and_then(battery),
-                    ModuleKind::Volume => model.volume.as_ref().and_then(|v| volume(&v.facts)),
-                    _ => model.system.as_ref().and_then(system),
+                    ModuleKind::Battery => {
+                        let facts = model.battery.as_ref();
+                        facts.and_then(|facts| battery(facts, icons))
+                    }
+                    ModuleKind::Volume => {
+                        model.volume.as_ref().and_then(|v| volume(&v.facts, icons))
+                    }
+                    _ => model.system.as_ref().and_then(|facts| system(facts, icons)),
                 };
                 let (before, after) = (text(left), text(right));
                 if before == after {

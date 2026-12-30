@@ -455,3 +455,56 @@ fn local_visual_invalidation_matches_real_pixels_and_all_monitors_filter() {
     latest.config = all.config.clone();
     assert!(!lom::modules::same_panel_pixels(&all, &latest));
 }
+
+#[test]
+fn icons_and_shortened_text_have_a_reviewable_snapshot() {
+    use sophia_service_client::protocol::{
+        BatteryFacts, BatteryFlow, SystemFacts, Usage, VolumeFacts,
+    };
+    let half = Some(Usage {
+        used_bytes: 1,
+        total_bytes: 2,
+    });
+    let panel = |level: Option<u16>, charge: u16, flow, words: bool| {
+        let config = lom::config::parse_config(&format!(
+            "version 1\npanel \"p\" {{ position \"top\"; height 24; icons #{}; start {{ \
+             label \"l\" {{ text \"A long title that is cut\"; truncate \"middle\" 16; }}; }}; \
+             end {{ sys-info \"s\"; volume \"v\"; battery \"b\"; }}; }}",
+            !words
+        ));
+        let theme = lom::config::parse_theme(support::THEME).unwrap();
+        let time = chrono::DateTime::UNIX_EPOCH.fixed_offset();
+        let mut model = lom::model::Model::new(config.unwrap(), theme, 1, time);
+        model.system = Some(SystemFacts {
+            cpu_busy_permille: Some(120),
+            memory: half,
+            swap: half,
+            ..SystemFacts::default()
+        });
+        model.battery = Some(BatteryFacts {
+            charge_permille: Some(charge),
+            flow: Some(flow),
+            ..BatteryFacts::default()
+        });
+        let mut facts = VolumeFacts::default();
+        facts.output.default = Some(1);
+        facts.output.muted = Some(level.is_none());
+        facts.output.level_permille = level;
+        update(
+            &mut model,
+            Msg::Volume(Some(lom::model::Volume { target: 1, facts })),
+        );
+        raster(&mut PreviewDriver::new(model, 2400, 48, 2.0, false).unwrap())
+    };
+    let rows = [
+        panel(Some(450), 620, BatteryFlow::Discharging, true),
+        panel(Some(450), 620, BatteryFlow::Discharging, false),
+        panel(Some(800), 1000, BatteryFlow::Full, false),
+        panel(None, 90, BatteryFlow::Charging, false),
+    ];
+    let mut sheet = image::RgbaImage::new(2400, 192);
+    for (row, image) in rows.iter().enumerate() {
+        image::imageops::replace(&mut sheet, image, 0, row as i64 * 48);
+    }
+    snapshot("icons", &sheet);
+}

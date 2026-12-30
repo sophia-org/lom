@@ -44,6 +44,9 @@ are preserved in [assets/fonts/LICENSE](assets/fonts/LICENSE).
 | DejaVuSansMono.ttf | `b4a6c3e4faab8773f4ff761d56451646409f29abedd68f05d38c2df667d3c582` |
 | DejaVuSansMono-Bold.ttf | `bce60f1b4421acd9ea51ba6623d7024ecbe6817a953e3654df62a5e6bdf8f769` |
 
+`LomIcons.ttf` is not third-party. Lom draws it with `tools/build_icon_font.py`,
+under the project's own licence.
+
 The sample tray symbols are glyphs from these fonts, not third-party icon images.
 
 ## Libraries
