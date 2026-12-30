@@ -11,6 +11,21 @@ impl<R: ContentRenderer> ShellService<R> {
             else {
                 return Ok(false);
             };
+            #[cfg(feature = "experimental-panel-pull")]
+            if self.pull_mode()
+                && status.status == 4
+                && status.reason == ContentReason::Cancelled as u16
+                && status.admitted_bytes == 0
+                && status.next_ordinal == 0
+                && status.grant == self.limits.grant
+                && pending.uploads == 1
+                && pending.update.jobs.len() == 1
+                && pending.frame.is_none()
+            {
+                // Keep the offer deadline while waiting for the matching SP1R.
+                pending.phase = PresentationPhase::PullCancelled;
+                return Ok(true);
+            }
             if status.status != RESOURCE_ACCEPTED || status.reason != ContentReason::None as u16 {
                 return Err(format!("image resource was rejected: {}", status.reason));
             }

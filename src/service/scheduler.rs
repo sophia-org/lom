@@ -169,14 +169,7 @@ impl<R: ContentRenderer> ShellService<R> {
         if slot.state != ResourceState::Retiring || released.reason != 0 {
             return Err("ResourceReleased does not settle the exact retiring generation".into());
         }
-        slot.generation = slot
-            .generation
-            .checked_add(1)
-            .ok_or("resource generation exhausted")?;
-        slot.state = ResourceState::Free;
-        slot.bytes = 0;
-        slot.release_deadline = None;
-        Ok(())
+        slot.advance_generation()
     }
 
     pub(super) fn free_reserved(&mut self, index: usize, plan: &UpdatePlan) {
@@ -283,6 +276,43 @@ impl<R: ContentRenderer> ShellService<R> {
         }
         staging + slot.bytes <= self.limits.max_staging_bytes
             && open < self.limits.max_open_transfers as usize
+    }
+}
+
+impl ResourceSlot {
+    fn advance_generation(&mut self) -> Result<(), String> {
+        self.generation = self
+            .generation
+            .checked_add(1)
+            .ok_or("resource generation exhausted")?;
+        self.state = ResourceState::Free;
+        self.bytes = 0;
+        self.release_deadline = None;
+        Ok(())
+    }
+}
+
+#[cfg(feature = "experimental-panel-pull")]
+impl Panel {
+    pub(super) fn retry_cancelled_pull(
+        &mut self,
+        index: usize,
+        resource: ContentResourceId,
+        now: Instant,
+    ) -> Result<(), String> {
+        let slot = &mut self.resources[index];
+        if self.current.contains(index)
+            || slot.state != ResourceState::Staging
+            || slot.id != resource.id
+            || slot.generation != resource.generation
+        {
+            return Err("cancelled pull does not own this staging generation".into());
+        }
+        slot.advance_generation()?;
+        self.dirty = true;
+        self.interaction_dirty = true;
+        self.retry_at = Some(now + Duration::from_millis(500));
+        Ok(())
     }
 }
 

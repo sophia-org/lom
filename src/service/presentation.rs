@@ -11,6 +11,8 @@ enum PresentationPhase {
     AwaitRender,
     ResourceUnqueued,
     ImageOffered,
+    #[cfg(feature = "experimental-panel-pull")]
+    PullCancelled,
     ResourceAccepted,
     DemandSent,
     PermitGranted,
@@ -319,6 +321,16 @@ impl<R: ContentRenderer> ShellService<R> {
             }
         };
         self.progressed |= progressed || pending.phase != old_phase;
+        #[cfg(feature = "experimental-panel-pull")]
+        if old_phase == PresentationPhase::PullCancelled && progressed {
+            // R settled only the source. No resource exists to commit or retire.
+            self.panels[pending.panel].retry_cancelled_pull(
+                pending.slot_index,
+                pending.resource,
+                Instant::now(),
+            )?;
+            return Ok(false);
+        }
         if pending.phase == PresentationPhase::Presented {
             if pending.discard {
                 self.panels[pending.panel].dirty = true;
@@ -354,6 +366,11 @@ impl<R: ContentRenderer> ShellService<R> {
             }
             PresentationPhase::RetireNeeded => self.advance_retire_enqueue(pending),
             PresentationPhase::ImageOffered => self.advance_image_offered(pending),
+            #[cfg(feature = "experimental-panel-pull")]
+            PresentationPhase::PullCancelled => self
+                .connection
+                .panel_settle(pending.offer.ok_or("missing cancelled offer")?)
+                .map_err(|e| e.to_string()),
             PresentationPhase::DemandSent => self.advance_demand(pending),
             PresentationPhase::CandidateSubmitted => self.advance_candidate(pending),
             PresentationPhase::Presented => Ok(false),
