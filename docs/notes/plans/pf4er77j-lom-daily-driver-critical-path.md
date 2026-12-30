@@ -409,9 +409,15 @@ critical-path contract or turn fixture values into purported live data.
 
 ### Interface steps: t015 and t024 through t026
 
-Mason accepted these steps on 2026-12-30. They follow a comparison of Lom's
-documentation with ironbar `e2910c7`. The accepted order is the `network` module
-(Sophia t110), t015, t014, t011, t013, then t024, t025 and t026.
+Mason accepted these steps on 2026-12-30, with working modules ahead of looks.
+They follow a comparison of Lom's documentation with ironbar `e2910c7`. The
+accepted order is t011 with shortened text, the `network` module (Sophia t110),
+t014, t013 with basic icons, the rest of t015, then t024, t025 and t026.
+
+t011 waits for Sophia t043. Its contract allows an application's class and never
+a window title, no profile setting grants it, and the running Session does not
+publish it. t014 also needs an agreement with Sophia: Session mounts the one
+configuration file at login, so a file that an editor replaces is not seen.
 
 | Task | Adds | Exit |
 | --- | --- | --- |

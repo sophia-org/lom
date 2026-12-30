@@ -23,12 +23,12 @@ mod target_generations;
 mod wait;
 #[cfg(feature = "diagnostic-cpu-reference")]
 pub(crate) use cadence::QUOTA as CADENCE_QUOTA;
-#[cfg(all(test, feature = "diagnostic-cpu-reference"))]
+#[cfg(all(test, feature = "diagnostic-cpu-reference", target_os = "linux"))]
 pub(crate) use cadence::cpu_record_session_for_tests;
 pub use image::RenderImage;
 pub(crate) use image::pixel_checksum;
 use presentation::PendingPresentation;
-#[cfg(all(test, feature = "diagnostic-cpu-reference"))]
+#[cfg(all(test, feature = "diagnostic-cpu-reference", target_os = "linux"))]
 pub(crate) use regions::tests::session::region_record_session_for_tests;
 use regions::{RESOURCE_SLOTS, RasterSet, UpdatePlan};
 pub use statistics::WorkStatistics;
@@ -723,6 +723,7 @@ fn margins(values: [i32; 4]) -> Result<ContentMargins, String> {
     })
 }
 
-#[cfg(test)]
+// Needs the pixel connection, which only Linux has so far.
+#[cfg(all(test, target_os = "linux"))]
 #[path = "../tests/support/service_dma_handshake.rs"]
 pub(crate) mod tests;

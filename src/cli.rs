@@ -31,7 +31,7 @@ mod serve;
 mod shutdown;
 mod work_statistics;
 
-#[cfg(all(test, feature = "diagnostic-cpu-reference"))]
+#[cfg(all(test, feature = "diagnostic-cpu-reference", target_os = "linux"))]
 pub(crate) use serve::drive_for_tests;
 
 use crate::{

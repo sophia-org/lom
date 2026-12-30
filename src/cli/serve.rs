@@ -447,7 +447,7 @@ fn drive<R: ContentRenderer>(
 
 /// The production owner loop for the service cadence tests, which own the
 /// socket peer; `Some` selects cadence with the requested checksum policy.
-#[cfg(all(test, feature = "diagnostic-cpu-reference"))]
+#[cfg(all(test, feature = "diagnostic-cpu-reference", target_os = "linux"))]
 pub(crate) fn drive_for_tests<R: ContentRenderer>(
     cadence: Option<bool>,
     service: &mut ShellService<R>,
@@ -461,6 +461,7 @@ pub(crate) fn drive_for_tests<R: ContentRenderer>(
     drive(entry, service, stop)
 }
 
-#[cfg(test)]
+// Needs the pixel connection, which only Linux has so far.
+#[cfg(all(test, target_os = "linux"))]
 #[path = "../../tests/support/shutdown.rs"]
 mod tests;

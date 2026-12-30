@@ -13,7 +13,7 @@
 //! remain closed until their Sophia owners are implemented and admitted.
 
 mod pixels;
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 pub(crate) use pixels::rgba8_to_premultiplied_bgra;
 pub(crate) use pixels::rgba8_to_premultiplied_bgra_opaque;
 pub use pixels::{ContentPixels, PixelChunk, PixelChunks};

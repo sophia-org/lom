@@ -30,6 +30,11 @@ use sophia_shell_gpu::{DmaFrame, GpuGrant, GpuPreview};
 use std::os::fd::AsFd;
 use std::time::Duration;
 
+#[cfg(target_os = "linux")]
+const NO_SIGNAL: SendFlags = SendFlags::NOSIGNAL;
+#[cfg(not(target_os = "linux"))]
+const NO_SIGNAL: SendFlags = SendFlags::empty();
+
 const WIDTH: u32 = 256;
 const HEIGHT: u32 = 64;
 const XR24: u32 = 0x3432_5258;
@@ -140,13 +145,15 @@ fn send(socket: &impl AsFd, seq: u32, frame: &DmaFrame) -> Result<(u64, u64), St
         socket,
         &[std::io::IoSlice::new(&packet)],
         &mut control,
-        SendFlags::NOSIGNAL,
+        NO_SIGNAL,
     )
     .map_err(|error| format!("send FRAME {seq}: {error}"))?;
     if sent != packet.len() {
         return Err(format!("short FRAME {seq}"));
     }
-    Ok((stat.st_dev, stat.st_ino))
+    // The width and sign of `st_dev` differ between systems.
+    #[allow(clippy::unnecessary_cast)]
+    Ok((stat.st_dev as u64, stat.st_ino))
 }
 
 fn done(socket: &impl AsFd, seq: u32) -> Result<u32, String> {

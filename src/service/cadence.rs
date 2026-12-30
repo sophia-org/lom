@@ -229,8 +229,9 @@ impl<R: ContentRenderer> ShellService<R> {
     }
 }
 
-#[cfg(test)]
+// Needs the pixel connection, which only Linux has so far.
+#[cfg(all(test, target_os = "linux"))]
 #[path = "../../tests/support/service_cadence.rs"]
 mod tests;
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 pub(crate) use tests::cpu_record_session_for_tests;

@@ -2,6 +2,7 @@ use super::*;
 use crate::config::parse_shell_config;
 use chrono::{DateTime, Utc};
 
+#[cfg(target_os = "linux")]
 #[path = "redraw_attribution.rs"]
 mod redraw_attribution;
 
@@ -269,6 +270,7 @@ fn cpu_and_gpu_workers_refuse_each_others_submissions() {
     assert!(!worker.uses_ring_fill());
 }
 
+#[cfg(target_os = "linux")]
 const RING: sophia_shell_protocol::shell_files::RingIdentity =
     sophia_shell_protocol::shell_files::RingIdentity {
         connection_epoch: 7,
@@ -278,6 +280,7 @@ const RING: sophia_shell_protocol::shell_files::RingIdentity =
         generation: 1,
     };
 
+#[cfg(target_os = "linux")]
 fn ring_event(
     kind: sophia_shell_protocol::shell_files::RingEventKind,
 ) -> sophia_shell_protocol::shell_files::RingEvent {
@@ -295,6 +298,7 @@ fn ring_event(
     }
 }
 
+#[cfg(target_os = "linux")]
 /// A real one-slot SDK ring producer; its loans own the actual mapping.
 fn ready_ring() -> sophia_image_producer::RingProducer {
     use sophia_shell_protocol::shell_files::RingEventKind;
@@ -322,6 +326,7 @@ fn ready_ring() -> sophia_image_producer::RingProducer {
     producer
 }
 
+#[cfg(target_os = "linux")]
 fn ring_upload() -> sophia_image_producer::RingUpload {
     sophia_image_producer::RingUpload {
         resource: 11,
@@ -336,6 +341,7 @@ fn ring_upload() -> sophia_image_producer::RingUpload {
     }
 }
 
+#[cfg(target_os = "linux")]
 /// Wait on the real completion eventfd, clearing before each poll as the
 /// service does.
 fn completion(worker: &mut RendererWorker) -> Result<RenderedContent, String> {
@@ -354,6 +360,7 @@ fn completion(worker: &mut RendererWorker) -> Result<RenderedContent, String> {
     }
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn a_real_cpu_worker_fills_the_owned_loan_with_the_same_renderer_bytes() {
     use masonry::imaging::render::ImageRenderer;
@@ -393,6 +400,7 @@ fn a_real_cpu_worker_fills_the_owned_loan_with_the_same_renderer_bytes() {
     assert!(fill.pixels_mut().is_err());
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn a_region_job_keeps_full_layout_and_returns_the_exact_crop_loan() {
     use sophia_shell_protocol::ContentPixelRect;
@@ -446,6 +454,7 @@ fn a_region_job_keeps_full_layout_and_returns_the_exact_crop_loan() {
     assert!(producer.offer(1).is_none());
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn a_failed_cpu_render_faults_its_loan_before_the_completion_wake() {
     let mut producer = ready_ring();
@@ -464,6 +473,7 @@ fn a_failed_cpu_render_faults_its_loan_before_the_completion_wake() {
     assert!(producer.offer(1).is_none(), "nothing was published");
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn a_late_queued_cpu_fill_is_refused_and_faults_only_when_quarantine_ends() {
     let mut producer = ready_ring();
@@ -513,6 +523,7 @@ fn a_late_queued_cpu_fill_is_refused_and_faults_only_when_quarantine_ends() {
     assert!(producer.offer(1).is_none());
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn refused_cpu_submissions_return_the_real_loan_unspent() {
     let mut producer = ready_ring();
@@ -552,6 +563,7 @@ fn refused_cpu_submissions_return_the_real_loan_unspent() {
     assert_eq!(offer, 1, "refusals spent no offer ID");
 }
 
+#[cfg(target_os = "linux")]
 /// The diagnostic copy arm returns the direct fill's bytes for the same job
 /// as owned pixels for the slice upload, and returns a refused loan unspent.
 #[cfg(feature = "diagnostic-cpu-reference")]

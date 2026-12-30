@@ -9,7 +9,8 @@ pub(in crate::service) struct Alternating {
     pub(super) validated: u64,
 }
 
-#[cfg(test)]
+// Needs the pixel connection, which only Linux has so far.
+#[cfg(all(test, target_os = "linux"))]
 #[path = "../../../tests/support/service_alternating.rs"]
 mod tests;
 

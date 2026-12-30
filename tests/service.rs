@@ -1,4 +1,6 @@
 //! Real-socket lifecycle coverage for the persistent content service.
+// Needs the pixel connection, which only Linux has so far.
+#![cfg(target_os = "linux")]
 
 use lom::{
     config::parse_shell_config,
