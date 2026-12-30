@@ -1,3 +1,4 @@
+mod settlement;
 use super::*;
 
 #[cfg(feature = "experimental-frame-transactions")]
@@ -312,7 +313,7 @@ impl<R: ContentRenderer> ShellService<R> {
                     ..
                 }) = pending.content.as_mut()
                 {
-                    let _ = self.connection.image_abort_ring_fill(fill);
+                    let _ = self.abort_fill(fill);
                 }
                 return Err(error);
             }
@@ -363,24 +364,26 @@ impl<R: ContentRenderer> ShellService<R> {
         &mut self,
         pending: &mut PendingPresentation,
     ) -> Result<bool, String> {
-        // Neither transport may send a source before ChannelReady.
-        let Some(adapter) = self.connection.image_adapter() else {
-            return Err("image channel was not enabled".into());
-        };
-        match adapter.channel() {
-            Some(sophia_shell_client::ImageChannelState::Ready) => {}
-            Some(sophia_shell_client::ImageChannelState::Closed) => {
-                return Err("image channel closed before Ready".into());
+        if !self.pull_mode() {
+            // Neither transport may send a source before ChannelReady.
+            let Some(adapter) = self.connection.image_adapter() else {
+                return Err("image channel was not enabled".into());
+            };
+            match adapter.channel() {
+                Some(sophia_shell_client::ImageChannelState::Ready) => {}
+                Some(sophia_shell_client::ImageChannelState::Closed) => {
+                    return Err("image channel closed before Ready".into());
+                }
+                _ => return Ok(false),
             }
-            _ => return Ok(false),
-        }
-        #[cfg(feature = "experimental-frame-transactions")]
-        if self.frame_mode() {
-            if !self.prepare_readback_fill(pending)? {
-                return Ok(false);
-            }
-            if let Some(progressed) = self.frame_before_upload(pending)? {
-                return Ok(progressed);
+            #[cfg(feature = "experimental-frame-transactions")]
+            if self.frame_mode() {
+                if !self.prepare_readback_fill(pending)? {
+                    return Ok(false);
+                }
+                if let Some(progressed) = self.frame_before_upload(pending)? {
+                    return Ok(progressed);
+                }
             }
         }
         let (width, height, byte_len) = {
@@ -422,6 +425,9 @@ impl<R: ContentRenderer> ShellService<R> {
         let single_cpu_image = !pending.update.tiled
             && pending.update.jobs.len() == 1
             && !matches!(pixels, RenderImage::Dma(_));
+        if self.pull_mode() && !matches!(pixels, RenderImage::RingFill { .. }) {
+            return Err("pull requires direct fill".into());
+        }
         let offered = match pixels {
             RenderImage::Cpu(pixels) => self
                 .connection
@@ -541,115 +547,6 @@ impl<R: ContentRenderer> ShellService<R> {
         pending.phase = PresentationPhase::ImageOffered;
         pending.deadline = Instant::now() + RESPONSE_TIMEOUT;
         Ok(true)
-    }
-
-    fn advance_image_offered(&mut self, pending: &mut PendingPresentation) -> Result<bool, String> {
-        if !pending.accepted {
-            let Some(ShellContentRecord::ResourceStatus(status)) =
-                self.take_pending(|record| matches!(record, ShellContentRecord::ResourceStatus(value) if value.resource == pending.resource))
-            else {
-                return Ok(false);
-            };
-            if status.status != RESOURCE_ACCEPTED || status.reason != ContentReason::None as u16 {
-                return Err(format!("image resource was rejected: {}", status.reason));
-            }
-            pending.accepted = true;
-            pending.deadline = Instant::now() + RESPONSE_TIMEOUT;
-            return Ok(true);
-        }
-        let offer = pending.offer.ok_or("image offer was not recorded")?;
-        if self.renderer.uses_dma_buf() {
-            use sophia_image_producer::OfferState;
-            let info = self
-                .connection
-                .image_adapter()
-                .and_then(|a| a.dma_offer(offer))
-                .ok_or("DMA offer vanished before settlement")?;
-            match info.state {
-                OfferState::Settled
-                    if info.disposition == 2
-                        && info.status
-                            == Some(sophia_image_producer::ResourceStatusKind::Accepted) => {}
-                OfferState::Settled | OfferState::Refused | OfferState::Unknown => {
-                    return Err(format!(
-                        "DMA source ended without capture completion: {:?}",
-                        info.state
-                    ));
-                }
-                _ => return Ok(false),
-            }
-            return self.finish_image_offer(pending, offer);
-        }
-        let info = self
-            .connection
-            .image_ring_offer(offer)
-            .ok_or("image offer vanished before settlement")?;
-        use sophia_shell_client::RingOfferState;
-        match info.state {
-            RingOfferState::Settled => {
-                if info.status != Some(sophia_image_producer::ResourceStatusKind::Accepted) {
-                    return Err("image settled without an Accepted status".into());
-                }
-                self.finish_image_offer(pending, offer)
-            }
-            RingOfferState::Refused | RingOfferState::Unknown => Err(format!(
-                "image offer ended in {:?} before settlement",
-                info.state
-            )),
-            RingOfferState::Pending => Ok(false),
-        }
-    }
-
-    fn finish_image_offer(
-        &mut self,
-        pending: &mut PendingPresentation,
-        offer: u64,
-    ) -> Result<bool, String> {
-        self.connection
-            .image_forget(offer)
-            .map_err(|error| format!("image forget: {error:?}"))?;
-        // A cancelled bundled image may already have been released while its
-        // independent source offer was still settling.
-        if !pending.discard {
-            self.panels[pending.panel].resources[pending.slot_index].state =
-                ResourceState::Accepted;
-        }
-        // Dropping a DMA frame is permitted only after CaptureComplete above.
-        pending.content = None;
-        pending.fill = None;
-        pending.offer = None;
-        pending
-            .update
-            .jobs
-            .pop_front()
-            .ok_or("settled image has no planned job")?;
-        #[cfg(feature = "experimental-frame-transactions")]
-        if pending.frame.is_some() {
-            if !pending.update.jobs.is_empty() {
-                return Err("SFT admitted more than one new image".into());
-            }
-            return Ok(true);
-        }
-        if let Some(job) = pending.update.jobs.front() {
-            pending.slot_index = job.slot;
-            let slot = self.panels[pending.panel].resources[job.slot];
-            pending.resource = ContentResourceId {
-                id: slot.id,
-                generation: slot.generation,
-            };
-            pending.offer = None;
-            pending.accepted = false;
-            pending.phase = PresentationPhase::AwaitRender;
-            pending.deadline = Instant::now() + RESPONSE_TIMEOUT;
-            Ok(true)
-        } else if pending.demand_sent_at.is_some() {
-            pending.phase = PresentationPhase::DemandSent;
-            pending.deadline = Instant::now() + RESPONSE_TIMEOUT;
-            self.advance_demand(pending)
-        } else {
-            pending.phase = PresentationPhase::ResourceAccepted;
-            self.advance_demand_enqueue(pending)
-        }
     }
 
     fn advance_demand_enqueue(

@@ -16,6 +16,7 @@ resolver = "3"
 missing_docs = "warn"
 
 [features]
+experimental-panel-pull = ["experimental-frame-transactions", "sophia-shell-client/experimental-panel-pull"]
 # Enables the explicit owned-ring frame transaction entry.
 experimental-frame-transactions = []
 # Paired desktop package whose Session permits terminal-only lean frames.
@@ -63,11 +64,11 @@ wgpu = { version = "28.0", default-features = false, features = ["vulkan", "wgsl
 imaging_vello_cpu = "0.0.1"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 # A single signed SDK supplies session readiness, image custody and the panel carrier.
-sophia-shell-protocol = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "613abd0035fcb011b77d84a2ccb8cf70be758315" }
-sophia-shell-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "613abd0035fcb011b77d84a2ccb8cf70be758315" }
-sophia-launch-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "613abd0035fcb011b77d84a2ccb8cf70be758315" }
-sophia-9p-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "613abd0035fcb011b77d84a2ccb8cf70be758315" }
-sophia-image-producer = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "613abd0035fcb011b77d84a2ccb8cf70be758315" }
+sophia-shell-protocol = { path = "../rs/crates/sophia-shell-protocol" }
+sophia-shell-client = { path = "../rs/crates/sophia-shell-client" }
+sophia-launch-client = { path = "../rs/crates/sophia-launch-client" }
+sophia-9p-client = { path = "../rs/crates/sophia-9p-client" }
+sophia-image-producer = { path = "../rs/crates/sophia-image-producer" }
 
 [dev-dependencies]
 masonry_testing = { git = "https://github.com/linebender/xilem", rev = "b81d8d7a631849def6eeab282561439b963862e5", default-features = false }
@@ -83,3 +84,8 @@ required-features = ["diagnostic-cpu-reference"]
 name = "lom-cpu-region-cadence-full"
 path = "src/bin/lom-cpu-region-cadence-full.rs"
 required-features = ["diagnostic-cpu-reference"]
+
+[[bin]]
+name = "lom-pull"
+path = "src/bin/lom-pull.rs"
+required-features = ["experimental-panel-pull"]

@@ -26,6 +26,10 @@ impl<R: ContentRenderer> ShellService<R> {
         upload: RingUpload,
         fill: &mut OwnedRingSlotFill,
     ) -> Result<u64, sophia_shell_client::ShellClientError> {
+        #[cfg(feature = "experimental-panel-pull")]
+        if self.pull_mode() {
+            return self.connection.panel_offer(fill, upload);
+        }
         #[cfg(feature = "experimental-frame-transactions")]
         if self.frame_mode() {
             let mut key = self.frame_key(index, self.next_transaction);
@@ -79,16 +83,18 @@ impl<R: ContentRenderer> ShellService<R> {
         placement: regions::Placement,
         inspect_opacity: bool,
     ) -> Result<bool, String> {
-        let adapter = self
-            .connection
-            .image_adapter()
-            .ok_or("image channel was not enabled")?;
-        match adapter.channel() {
-            Some(ImageChannelState::Ready) => {}
-            Some(ImageChannelState::Closed) => {
-                return Err("image channel closed before Ready".into());
+        if !self.pull_mode() {
+            let adapter = self
+                .connection
+                .image_adapter()
+                .ok_or("image channel was not enabled")?;
+            match adapter.channel() {
+                Some(ImageChannelState::Ready) => {}
+                Some(ImageChannelState::Closed) => {
+                    return Err("image channel closed before Ready".into());
+                }
+                _ => return Ok(false),
             }
-            _ => return Ok(false),
         }
         let target = self.fill_target(
             index,
@@ -97,13 +103,26 @@ impl<R: ContentRenderer> ShellService<R> {
         );
         let (width, height) = (target.upload.width, target.upload.height);
         let bytes = ContentPixels::byte_len(width, height)?;
-        let fill = match self
-            .connection
-            .image_acquire_ring_fill(bytes, Instant::now())
-        {
-            Ok(fill) => fill,
-            Err(ImageAdapterError::Busy | ImageAdapterError::Again) => return Ok(false),
-            Err(error) => return Err(format!("owned ring fill acquisition refused: {error:?}")),
+        let acquire = |this: &mut Self| -> Result<Option<OwnedRingSlotFill>, String> {
+            #[cfg(feature = "experimental-panel-pull")]
+            if this.pull_mode() {
+                return this
+                    .connection
+                    .panel_fill(bytes)
+                    .map(Some)
+                    .map_err(|e| e.to_string());
+            }
+            match this
+                .connection
+                .image_acquire_ring_fill(bytes, Instant::now())
+            {
+                Ok(fill) => Ok(Some(fill)),
+                Err(ImageAdapterError::Busy | ImageAdapterError::Again) => Ok(None),
+                Err(error) => Err(format!("owned ring fill acquisition refused: {error:?}")),
+            }
+        };
+        let Some(fill) = acquire(self)? else {
+            return Ok(false);
         };
         let submitted = if let Some(region) = target.region {
             self.renderer.submit_region(
@@ -231,6 +250,10 @@ impl<R: ContentRenderer> ShellService<R> {
 
     /// Return an unpublished loan; a refused abort is an internal custody fault.
     pub(super) fn abort_fill(&mut self, fill: &mut OwnedRingSlotFill) -> Result<(), String> {
+        #[cfg(feature = "experimental-panel-pull")]
+        if self.pull_mode() {
+            return self.connection.panel_abort(fill).map_err(|e| e.to_string());
+        }
         self.connection
             .image_abort_ring_fill(fill)
             .map_err(|error| format!("owned ring fill abort refused: {error:?}"))

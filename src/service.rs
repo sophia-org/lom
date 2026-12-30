@@ -328,7 +328,7 @@ impl<R: ContentRenderer> ShellService<R> {
             .validate()
             .map_err(|error| format!("invalid content limits: {error:?}"))?;
         // Match source custody to the renderer selected for this connection.
-        {
+        if connection.welcome().selected_revision != 19 {
             let origin = Instant::now();
             let origin_ms = monotonic_ms()?;
             let image = ShellImageConfig {
@@ -363,6 +363,13 @@ impl<R: ContentRenderer> ShellService<R> {
         else {
             return Err("ContentLimits was not followed by ContentOutputFacts".into());
         };
+        if connection.welcome().selected_revision == 19
+            && (facts.outputs.len() != 1
+                || !renderer.uses_ring_fill()
+                || renderer.supports_regions())
+        {
+            return Err("pull requires one output and full CPU fill".into());
+        }
         if facts.outputs.is_empty() {
             return Err("content service published no outputs".into());
         }
@@ -413,7 +420,7 @@ impl<R: ContentRenderer> ShellService<R> {
             sequence: None,
         };
         service.allocate_panels(allowance)?;
-        if service.connection.welcome().selected_revision == 13 {
+        if matches!(service.connection.welcome().selected_revision, 13 | 19) {
             service
                 .connection
                 .set_automatic_event_delivery(false)
@@ -422,6 +429,34 @@ impl<R: ContentRenderer> ShellService<R> {
         Ok(service)
     }
 
+    fn pull_mode(&self) -> bool {
+        self.connection.welcome().selected_revision == 19
+    }
+    #[cfg(feature = "experimental-panel-pull")]
+    pub(crate) fn bind_pull(
+        &mut self,
+        source: sophia_image_producer::ExclusivePanel,
+    ) -> Result<(), String> {
+        let a = &self.panels[0].allocation;
+        if a.grant != self.limits.grant
+            || a.output != self.panels[0].output.output
+            || a.parent != ContentAllocationId::default()
+            || a.pixel.width > self.limits.max_width_px
+            || a.pixel.height > self.limits.max_height_px
+            || u64::from(a.pixel.width) * u64::from(a.pixel.height)
+                > self.limits.max_resource_bytes / 4
+        {
+            return Err("invalid pull allocation".into());
+        }
+        self.connection
+            .bind_panel_source(
+                source,
+                a,
+                self.facts.facts_generation,
+                Instant::now() + RESPONSE_TIMEOUT,
+            )
+            .map_err(|e| format!("pull discovery: {e}"))
+    }
     /// Make one bounded observation turn and, when dirty, present one complete
     /// replacement on every output. Returns the number of outputs presented.
     pub fn step(&mut self) -> Result<usize, String> {

@@ -208,3 +208,13 @@ fn read(path: &Path) -> Result<String, String> {
     }
     String::from_utf8(bytes).map_err(|_| format!("{}: expected UTF-8", path.display()))
 }
+
+/// Run the protected one-output CPU bar without a legacy transport.
+///
+/// # Safety
+/// Only the protected entry at process startup may take the exclusive
+/// initialized source. No competing access during painting or fork.
+#[cfg(feature = "experimental-panel-pull")]
+pub unsafe fn run_pull() -> Result<(), String> {
+    serve::run(serve::Entry::Pull, Some(false), Some(Renderer::Cpu))
+}

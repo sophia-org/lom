@@ -71,6 +71,23 @@ the panel followed by its theme:
 lom --serve
 ```
 
+The separate Linux x86-64 review build uses the matched Rust SDK at
+`../rs`. Build it with
+`cargo build --locked --release --bin lom-pull --features experimental-panel-pull`.
+Only the protected launcher invokes `lom-pull --serve`. Alongside the usual
+role socket, launch relay, panel configuration and thickness, it must supply
+`SOPHIA_PIXEL_SOURCE_FD` naming a distinct, exclusively writable, initialized
+4 MiB memfd with fixed size seals. The producer needs procfs. Never give
+another writer access, read while it paints or fork the producer.
+
+This entry selects Vello CPU, revision 19 and retained frames only. It
+paints a single full bar into that source per update. It cannot open
+popouts or rebind the allocation. Topology changes, upload refusal or
+uncertain custody require a fresh protected launch. Source release allows
+repainting. Only Presented installs action targets, and only ResourceReleased
+allows the retiring resource identity to advance. The usual signal stop
+closes the connection and leaves outstanding readers with Session.
+
 The default image source is the owned ring. Put `image-source "dma-buf"` inside
 the `panel` node of the protected shell configuration to opt into opaque,
 producer-completed GPU buffers. The supervisor still launches `lom --serve`.

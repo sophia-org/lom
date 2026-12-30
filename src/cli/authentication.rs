@@ -43,6 +43,9 @@ pub(super) fn connect(
     mut stopping: impl FnMut() -> bool,
 ) -> Result<(ShellConnection, Option<Pipeline>), String> {
     let Some(value) = std::env::var_os("SOPHIA_LAUNCH_AUTH_FD") else {
+        if options.minimum_revision == 19 {
+            return Err("pull requires a protected relay".into());
+        }
         // Supplied standalone conformance transport only. Protected Session
         // launches always provision the channel; no error reaches this branch.
         return ShellConnection::connect_files(path, options)
@@ -54,6 +57,18 @@ pub(super) fn connect(
         return Err("shell stopping".into());
     }
     let role = UnixStream::connect(path).map_err(|error| error.to_string())?;
+    #[cfg(feature = "experimental-panel-pull")]
+    let _pins = if options.minimum_revision == 19 {
+        use std::os::fd::{AsFd, AsRawFd};
+        // SAFETY: geteuid has no arguments or preconditions.
+        let uid = unsafe { libc::geteuid() };
+        Some(
+            sophia_image_producer::PullSource::session_pins(role.as_fd(), relay.as_raw_fd(), uid)
+                .map_err(|e| format!("panel Session identity: {e}"))?,
+        )
+    } else {
+        None
+    };
     let mut auth = sophia_launch_client::Client::with_timeout(
         role,
         relay,
@@ -86,3 +101,24 @@ pub(super) fn connect(
 #[cfg(test)]
 #[path = "../../tests/support/authentication.rs"]
 mod tests;
+
+#[cfg(feature = "experimental-panel-pull")]
+pub(super) fn panel_source() -> Result<sophia_image_producer::ExclusivePanel, String> {
+    let get =
+        |name: &str| descriptor(&std::env::var_os(name).ok_or_else(|| format!("missing {name}"))?);
+    let relay = get("SOPHIA_LAUNCH_AUTH_FD")?;
+    let fd = get("SOPHIA_PIXEL_SOURCE_FD")?;
+    // SAFETY: these no-argument checks borrow the inherited descriptors before
+    // any sockets or worker threads can reuse missing numbers.
+    if fd == relay
+        || unsafe { libc::fcntl(relay, libc::F_GETFD) } < 0
+        || unsafe { libc::fcntl(fd, libc::F_GETFD) } < 0
+    {
+        return Err("invalid panel launch descriptors".into());
+    }
+    // SAFETY: the protected launcher supplies a dedicated initialized source,
+    // never reads while painting, and retains no other writer. No fork or
+    // second mapping. The service hands it back only after the worker returns.
+    unsafe { sophia_image_producer::ExclusivePanel::inherit(fd) }
+        .map_err(|e| format!("panel source: {e}"))
+}

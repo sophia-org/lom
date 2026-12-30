@@ -22,6 +22,8 @@ use std::{path::Path, time::Duration};
 pub(super) enum Entry {
     /// `lom --serve`: GPU or the production CPU direct fill.
     Ordinary,
+    #[cfg(feature = "experimental-panel-pull")]
+    Pull,
     /// Explicit default-off SFT; CPU owned-ring only, same scene and service.
     #[cfg(feature = "experimental-frame-transactions")]
     FrameTransactions,
@@ -53,6 +55,10 @@ pub(super) const REFUSE_GPU_CADENCE: &str = "lom-cpu-cadence refuses the GPU ren
 
 impl Entry {
     fn revision(self) -> u16 {
+        #[cfg(feature = "experimental-panel-pull")]
+        if self == Self::Pull {
+            return 19;
+        }
         #[cfg(feature = "experimental-frame-transactions")]
         if matches!(self, Self::FrameTransactions | Self::LeanFrames) {
             return 13;
@@ -80,6 +86,8 @@ impl Entry {
 
     fn admit(self, renderer: Renderer) -> Result<(), String> {
         let (allowed, refusal): (&[Renderer], &str) = match self {
+            #[cfg(feature = "experimental-panel-pull")]
+            Entry::Pull => (&[Renderer::Cpu], "pull requires CPU"),
             Entry::Ordinary => (
                 &[Renderer::Gpu, Renderer::Cpu],
                 "the cpu-copy-reference renderer requires lom-cpu-reference",
@@ -170,7 +178,18 @@ fn start_renderer(
     entry.admit(renderer)?;
     if renderer == Renderer::Cpu {
         let worker = RendererWorker::start_cpu_until_stopped(stop, wake, false)?;
-        println!("lom_renderer schema=1 renderer=vello-cpu source=owned-ring-fill gpu=not-used");
+        #[cfg(feature = "experimental-panel-pull")]
+        let worker = if entry == Entry::Pull {
+            worker.full_frames()
+        } else {
+            worker
+        };
+        let source = if entry.revision() == 19 {
+            "pixel-pull-v1"
+        } else {
+            "owned-ring-fill"
+        };
+        println!("lom_renderer schema=1 renderer=vello-cpu source={source} gpu=not-used");
         return Ok(worker);
     }
     let grant = GpuGrant::from_environment(epoch)?;
@@ -217,8 +236,22 @@ fn run_with_renderer<R: ContentRenderer>(
     renderer: Option<Renderer>,
     start: impl FnOnce(u64, bool, Renderer, &super::shutdown::Shutdown) -> Result<R, String>,
 ) -> Result<(), String> {
+    #[cfg(feature = "experimental-panel-pull")]
+    let source = if entry == Entry::Pull {
+        Some(super::authentication::panel_source()?)
+    } else {
+        None
+    };
     let stop = super::shutdown::Shutdown::install()?;
-    let result = serve(&stop, entry, dma, renderer, start);
+    let result = serve(
+        &stop,
+        entry,
+        dma,
+        renderer,
+        #[cfg(feature = "experimental-panel-pull")]
+        source,
+        start,
+    );
     if stop.requested() {
         // Dropping the connection revokes this owner's content and leaves any
         // ambiguous submission with its original owner; nothing is replayed.
@@ -234,6 +267,9 @@ fn serve<R: ContentRenderer>(
     entry: Entry,
     dma: Option<bool>,
     renderer: Option<Renderer>,
+    #[cfg(feature = "experimental-panel-pull")] panel_source: Option<
+        sophia_image_producer::ExclusivePanel,
+    >,
     start: impl FnOnce(u64, bool, Renderer, &super::shutdown::Shutdown) -> Result<R, String>,
 ) -> Result<(), String> {
     if std::env::var_os("SOPHIA_SHELL_SOCKET").is_some() {
@@ -309,6 +345,12 @@ fn serve<R: ContentRenderer>(
         .parent()
         .map(|parent| parent.to_path_buf())
         .ok_or("shell socket path has no parent directory")?;
+    #[cfg(feature = "experimental-panel-pull")]
+    let capabilities = if entry == Entry::Pull {
+        0x1004_0781
+    } else {
+        capabilities
+    };
     let options = ShellClientOptions {
         minimum_revision: revision,
         maximum_revision: revision,
@@ -339,6 +381,10 @@ fn serve<R: ContentRenderer>(
         ),
         endpoint_dir,
     )?;
+    #[cfg(feature = "experimental-panel-pull")]
+    if let Some(source) = panel_source {
+        service.bind_pull(source)?;
+    }
     drive(entry, &mut service, |_| stop.requested())
 }
 
