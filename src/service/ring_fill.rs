@@ -168,7 +168,12 @@ impl<R: ContentRenderer> ShellService<R> {
             return Ok(Some(content));
         };
         let target = target.ok_or("owned ring fill completed without an owner job")?;
-        if self.fill_unchanged(index, &target, *identity, *width, *height)
+        #[cfg(feature = "experimental-panel-pull")]
+        let lost = self.lost_popout(index, target.slot);
+        #[cfg(not(feature = "experimental-panel-pull"))]
+        let lost = false;
+        if !lost
+            && self.fill_unchanged(index, &target, *identity, *width, *height)
             && *region == target.region
             && self.panels[index].resources[target.slot].state == ResourceState::Reserved
         {

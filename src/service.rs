@@ -212,6 +212,9 @@ struct Panel {
 #[derive(Clone, Debug)]
 struct PresentedPanel {
     model: Model,
+    /// What the popout was drawn from, when bar and popout are drawn apart.
+    #[cfg(feature = "experimental-panel-pull")]
+    popout: Option<Model>,
     candidate_generation: u64,
     presentation_epoch: u64,
     targets: Vec<ContentTargetLayout>,
@@ -555,12 +558,20 @@ impl<R: ContentRenderer> ShellService<R> {
                 }
             };
             panel::check(&self.config, &allocation, request_id, allowance)?;
-            let model = panel::model(
+            let mut model = panel::model(
                 &self.config,
                 &self.theme,
                 output.output.id,
                 self.latest_indicators.as_ref(),
             );
+            if self.pull_mode() {
+                model.popout_room = Some(calendar::room(
+                    &self.limits,
+                    &self.config,
+                    &output,
+                    &allocation,
+                ));
+            }
             self.panels.push(Panel {
                 #[cfg(feature = "experimental-frame-transactions")]
                 frame: Default::default(),

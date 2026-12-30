@@ -205,6 +205,14 @@ pub fn panel_view(model: &Model, width: f64, height: f64) -> impl WidgetView<UiS
                                 .collect();
                             flex(axis, entries).gap(0.px()).boxed()
                         }
+                        ModuleKind::Clock if !popout_fits(model, id) => panel_text(
+                            model.time.format(&config.format).to_string(),
+                            &style,
+                            f64::from(model.config.height),
+                            style.background,
+                        ),
+                        // Only a button, so nothing remains when it cannot open.
+                        ModuleKind::ControlCenter if !popout_fits(model, id) => return None,
                         ModuleKind::Clock => panel_control(
                             model.time.format(&config.format).to_string(),
                             &style,
@@ -250,7 +258,9 @@ pub fn panel_view(model: &Model, width: f64, height: f64) -> impl WidgetView<UiS
                             if observation.is_none() && config.visible_when_available {
                                 return None;
                             }
-                            let opens = config.kind == ModuleKind::Volume && !model.fixture;
+                            let opens = config.kind == ModuleKind::Volume
+                                && !model.fixture
+                                && popout_fits(model, id);
                             match observation {
                                 Some(value) if opens => panel_control(
                                     value,
@@ -348,6 +358,54 @@ pub(crate) fn popout_size(model: &Model) -> (u32, u32) {
         let rows = rows.len() as u32 * (height + gap);
         (volume_popout::WIDTH + 20, rows - gap + 20)
     })
+}
+
+/// The most click targets that a module's popout uses.
+pub(crate) fn popout_targets(model: &Model, id: ModuleId) -> usize {
+    match model.config.modules[id.index].kind {
+        ModuleKind::Volume | ModuleKind::ControlCenter => volume_popout::MAX_TARGETS,
+        _ => 3,
+    }
+}
+
+/// Whether the grant has room for a module's popout, so its button would work.
+pub(crate) fn popout_fits(model: &Model, id: ModuleId) -> bool {
+    let Some(room) = model.popout_room else {
+        return true;
+    };
+    let opens = |kind| {
+        matches!(
+            kind,
+            ModuleKind::Clock | ModuleKind::Volume | ModuleKind::ControlCenter
+        )
+    };
+    if !opens(model.config.modules[id.index].kind) {
+        return false;
+    }
+    let bar: usize = model
+        .config
+        .modules
+        .iter()
+        .map(|config| match config.kind {
+            ModuleKind::Workspaces => modules::workspaces(model, config)
+                .into_iter()
+                .filter(|(entry, _)| entry.action.is_some_and(|action| action != 0))
+                .count(),
+            kind => usize::from(opens(kind)),
+        })
+        .sum();
+    let (width, height) = popout_size(&Model {
+        popout: Some(id),
+        ..model.clone()
+    });
+    let pixels = |logical: u32| {
+        (u64::from(logical) * u64::from(room.scale.0)).div_ceil(u64::from(room.scale.1))
+    };
+    let (width, height) = (pixels(width), pixels(height));
+    width <= u64::from(room.extent.0)
+        && height <= u64::from(room.extent.1)
+        && width * height <= room.area
+        && bar + popout_targets(model, id) <= room.targets
 }
 
 /// Content of whichever popout is open.

@@ -42,7 +42,7 @@ impl<R: ContentRenderer> ShellService<R> {
     }
 
     fn eligible_frame(&self, pending: &PendingPresentation) -> bool {
-        pending.update.next.popout.is_none()
+        (pending.update.next.popout.is_none() || self.pull_mode())
             && (pending.uploads == 0
                 || (self.pull_mode()
                     && pending.uploads == 1
@@ -196,6 +196,10 @@ impl<R: ContentRenderer> ShellService<R> {
         &mut self,
         pending: &mut PendingPresentation,
     ) -> Result<Option<bool>, String> {
+        #[cfg(feature = "experimental-panel-pull")]
+        if self.withdraw_closed_popout(pending) {
+            return Ok(Some(true));
+        }
         match self.select_frame(pending)? {
             Some(true) => self.submit_frame(pending, false).map(Some),
             value => Ok(value),
@@ -208,12 +212,6 @@ impl<R: ContentRenderer> ShellService<R> {
         copying: bool,
     ) -> Result<bool, String> {
         if !pending.targets_prepared {
-            if self.pull_mode() {
-                // This launch cannot allocate a second surface for a popout.
-                pending
-                    .targets
-                    .retain(|t| !matches!(t.message, crate::update::Msg::TogglePopout(_)));
-            }
             self.panels[pending.panel].target_generations.prepare(
                 &pending.model,
                 &mut pending.targets,
@@ -299,8 +297,18 @@ impl<R: ContentRenderer> ShellService<R> {
             submission_id: 1,
             sequence: 0,
         };
-        let bytes =
-            sophia_shell_protocol::shell_files::shell_frame_record_bytes(header, &record, 13);
+        let bytes = {
+            use sophia_shell_protocol::shell_files as wire;
+            #[cfg(feature = "experimental-panel-pull")]
+            if self.pull_mode() {
+                // Only this encoding may name a popout beside its bar.
+                wire::encode_panel_frame_record(header, &record, 13).map(|bytes| bytes.len())
+            } else {
+                wire::shell_frame_record_bytes(header, &record, 13)
+            }
+            #[cfg(not(feature = "experimental-panel-pull"))]
+            wire::shell_frame_record_bytes(header, &record, 13)
+        };
         if bytes.is_err()
             || bytes.is_ok_and(|n| {
                 n + usize::from(copying) * 152 > self.limits.max_candidate_bytes.min(8192) as usize

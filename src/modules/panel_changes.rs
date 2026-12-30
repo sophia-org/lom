@@ -34,6 +34,7 @@ pub(crate) fn panel_changes(left: &Model, right: &Model) -> PanelChanges {
         network: _,
         volume: _,
         popout,
+        popout_room,
         month,
         fixture_values,
         fixture,
@@ -44,9 +45,17 @@ pub(crate) fn panel_changes(left: &Model, right: &Model) -> PanelChanges {
         || *output != right.output
         || *epoch != right.epoch
         || *popout != right.popout
+        || *popout_room != right.popout_room
         || *month != right.month
         || *fixture != right.fixture
         || fixture_values != &right.fixture_values
+    {
+        return PanelChanges::Full;
+    }
+    if popout_room.is_some()
+        && (0..left.config.modules.len())
+            .map(|index| left.module_id(index))
+            .any(|id| crate::ui::popout_fits(left, id) != crate::ui::popout_fits(right, id))
     {
         return PanelChanges::Full;
     }
@@ -182,6 +191,56 @@ pub(crate) fn panel_changes(left: &Model, right: &Model) -> PanelChanges {
         PanelChanges::Unchanged
     } else {
         PanelChanges::Regions(changed)
+    }
+}
+
+/// Whether the bar alone looks the same, whatever its popout does.
+#[cfg(feature = "experimental-panel-pull")]
+pub(crate) fn same_bar_pixels(left: &Model, right: &Model) -> bool {
+    panel_changes(&bar_alone(left, left.month), &bar_alone(right, left.month))
+        == PanelChanges::Unchanged
+}
+
+#[cfg(feature = "experimental-panel-pull")]
+pub(crate) fn bar_alone(model: &Model, month: chrono::NaiveDate) -> Model {
+    Model {
+        popout: None,
+        month,
+        ..model.clone()
+    }
+}
+
+/// Whether an open popout must be drawn again. It may be, needlessly, but
+/// never misses a change.
+#[cfg(feature = "experimental-panel-pull")]
+pub(crate) fn popout_changed(left: &Model, right: &Model) -> bool {
+    let Some(id) = left.popout.filter(|id| left.owns(*id)) else {
+        return true;
+    };
+    if left.popout != right.popout
+        || left.generation != right.generation
+        || left.config != right.config
+        || left.theme != right.theme
+    {
+        return true;
+    }
+    let config = &left.config.modules[id.index];
+    match config.kind {
+        ModuleKind::Clock => {
+            let shown = |model: &Model| {
+                (
+                    model.month,
+                    model.time.date_naive(),
+                    model.time.format(&config.format_popup).to_string(),
+                )
+            };
+            shown(left) != shown(right)
+        }
+        ModuleKind::Volume => left.volume != right.volume,
+        ModuleKind::ControlCenter => {
+            control_center::rows(id, left) != control_center::rows(id, right)
+        }
+        _ => true,
     }
 }
 

@@ -289,13 +289,7 @@ fn collect_buttons(
 fn button_meanings(model: &Model, calendar: bool) -> Vec<(Msg, u64, u64, u64)> {
     // Both surfaces use one candidate. Leave the first free IDs to the popout,
     // even when closed, and preserve the WM's opaque numbers verbatim.
-    let ids = (1..=u64::MAX).rev().filter(|id| {
-        !model
-            .workspaces
-            .entries
-            .iter()
-            .any(|entry| entry.id == *id || entry.action == Some(*id))
-    });
+    let ids = free_ids(model);
     if calendar {
         let Some((owner, messages)) = super::views::popout_buttons(model) else {
             return Vec::new();
@@ -351,6 +345,9 @@ fn button_meanings(model: &Model, calendar: bool) -> Vec<(Msg, u64, u64, u64)> {
                     && super::views::volume_button(model).is_some()) =>
                 {
                     let owner = model.module_id(index);
+                    if !super::views::popout_fits(model, owner) {
+                        continue;
+                    }
                     let id = toggles.next().expect("bounded indicator and module lists");
                     meanings.push((Msg::TogglePopout(owner), id, id, owner.generation));
                 }
@@ -390,6 +387,40 @@ pub fn retarget_unchanged_panel(
             )
             .collect(),
     )
+}
+
+/// The same for a bar whose popout is drawn separately.
+#[cfg(feature = "experimental-panel-pull")]
+pub(crate) fn retarget_unchanged_bar(
+    old: &Model,
+    new: &Model,
+    previous: &[ContentTargetLayout],
+) -> Option<Vec<ContentTargetLayout>> {
+    use crate::modules::bar_alone;
+    retarget_unchanged_panel(
+        &bar_alone(old, old.month),
+        &bar_alone(new, old.month),
+        previous,
+    )
+}
+
+/// Number popout targets apart from the bar's, which `model` numbered.
+#[cfg(feature = "experimental-panel-pull")]
+pub(crate) fn number_popout_targets(model: &Model, targets: &mut [ContentTargetLayout]) {
+    for (target, id) in targets.iter_mut().zip(free_ids(model)) {
+        target.indicator = id;
+        target.action = id;
+    }
+}
+
+fn free_ids(model: &Model) -> impl Iterator<Item = u64> + '_ {
+    (1..=u64::MAX).rev().filter(|id| {
+        !model
+            .workspaces
+            .entries
+            .iter()
+            .any(|entry| entry.id == *id || entry.action == Some(*id))
+    })
 }
 
 fn trim_snapped_overlap(targets: &mut [ContentTargetLayout], vertical: bool) {

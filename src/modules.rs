@@ -224,3 +224,5 @@ pub(crate) mod control_center;
 mod panel_changes;
 pub(crate) mod volume_popout;
 pub(crate) use panel_changes::{PanelChanges, panel_changes};
+#[cfg(feature = "experimental-panel-pull")]
+pub(crate) use panel_changes::{bar_alone, popout_changed, same_bar_pixels};

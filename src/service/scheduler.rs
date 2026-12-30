@@ -143,8 +143,14 @@ impl<R: ContentRenderer> ShellService<R> {
                 // Observations during a multi-offer update belong to the next
                 // update; never clear them when starting a subsequent tile.
                 if self.rendering_update.is_some() {
+                    #[cfg(feature = "experimental-panel-pull")]
+                    let interaction = panel.interaction_dirty;
                     panel.dirty = false;
                     panel.interaction_dirty = false;
+                    #[cfg(feature = "experimental-panel-pull")]
+                    if self.connection.welcome().selected_revision == 19 {
+                        panel.began_pull(placement.slot, interaction);
+                    }
                 }
                 self.rendering_panel = Some(index);
                 self.progressed = true;
@@ -218,7 +224,15 @@ impl<R: ContentRenderer> ShellService<R> {
             .as_ref()
             .and_then(|c| c.alternating.as_ref())
             .map_or(full_only, |a| a.full);
-        let Some(plan) = panel.update_plan(self.region_rendering(), full_only) else {
+        #[cfg(feature = "experimental-panel-pull")]
+        let plan = if self.pull_mode() {
+            panel.pull_plan(self.connection.panel_popout_ready())
+        } else {
+            panel.update_plan(self.region_rendering(), full_only)
+        };
+        #[cfg(not(feature = "experimental-panel-pull"))]
+        let plan = panel.update_plan(self.region_rendering(), full_only);
+        let Some(plan) = plan else {
             return Ok(None);
         };
         let mut bytes = 0;

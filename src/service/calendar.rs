@@ -1,7 +1,7 @@
 //! One dependent allocation per panel, for whichever popout is open.
 //! Only Presented installs a clickable popout.
 use super::*;
-use crate::config::ModuleKind;
+use crate::ui::popout_targets;
 use crate::update::{Effect, Msg, update};
 
 #[derive(Default)]
@@ -12,14 +12,22 @@ pub(super) struct Calendar {
     pending: Option<(ContentAllocationRequest, Instant)>,
     // Outside dismissal invalidates the allocation on the server.
     withdrawal_deadline: Option<Instant>,
-    invalidated: bool,
+    pub(super) invalidated: bool,
+    /// A click that waits for the bar's frame in flight, so that the request
+    /// names the frame on screen when Session reads it.
+    wanted: Option<(crate::model::ModuleId, Instant)>,
+    /// Which surface was drawn last, where they take turns.
+    #[cfg(feature = "experimental-panel-pull")]
+    pub(super) drew_popout: bool,
 }
 
 impl Calendar {
     pub(super) fn opening(&self) -> bool {
-        self.pending
-            .as_ref()
-            .is_some_and(|(req, _)| req.operation == CREATE_ALLOCATION)
+        self.wanted.is_some()
+            || self
+                .pending
+                .as_ref()
+                .is_some_and(|(req, _)| req.operation == CREATE_ALLOCATION)
     }
 
     pub(super) fn deadline(&self) -> Option<Instant> {
@@ -37,12 +45,37 @@ pub(super) fn is_control(msg: &Msg) -> bool {
     )
 }
 
-fn popout_targets(model: &Model, owner: crate::model::ModuleId) -> usize {
-    match model.config.modules[owner.index].kind {
-        ModuleKind::Volume | ModuleKind::ControlCenter => {
-            crate::modules::volume_popout::MAX_TARGETS
-        }
-        _ => 3,
+/// What this grant leaves for a popout beside its bar.
+pub(super) fn room(
+    limits: &sophia_shell_protocol::ContentLimits,
+    config: &PanelConfig,
+    output: &ContentOutputFactsEntry,
+    bar: &ContentAllocationResult,
+) -> crate::model::PopoutRoom {
+    let scale = (bar.scale_numerator, bar.scale_denominator);
+    let pixels = |logical: u32| {
+        (u64::from(logical) * u64::from(output.scale_numerator))
+            .div_ceil(u64::from(output.scale_denominator).max(1))
+            .min(u64::from(u32::MAX)) as u32
+    };
+    let (width, height) = (pixels(output.local_width), pixels(output.local_height));
+    let opens = config.popup_gap <= limits.max_margin_logical
+        && limits.max_popouts_per_output > 0
+        && limits.max_candidate_surfaces >= 2
+        && limits.max_candidate_placements >= 2;
+    let covered =
+        u64::from(width) * u64::from(height) * u64::from(limits.max_content_coverage_percent) / 100;
+    let area = covered
+        .saturating_sub(u64::from(bar.pixel.width) * u64::from(bar.pixel.height))
+        .min(limits.max_resource_bytes.min(limits.max_staging_bytes) / 4);
+    crate::model::PopoutRoom {
+        scale,
+        extent: (
+            limits.max_popout_extent_px.min(width),
+            limits.max_popout_extent_px.min(height),
+        ),
+        area: if opens { area } else { 0 },
+        targets: limits.max_candidate_targets as usize,
     }
 }
 
@@ -134,11 +167,54 @@ impl<R: ContentRenderer> ShellService<R> {
         &mut self,
         result: &ContentAllocationResult,
     ) -> Result<(), String> {
-        self.panels
+        let panel = self
+            .panels
             .iter_mut()
             .find(|panel| panel.output.output == result.output)
-            .ok_or("allocation for unknown output")?
-            .allocation_reply(result)
+            .ok_or("allocation for unknown output")?;
+        panel.allocation_reply(result)?;
+        #[cfg(feature = "experimental-panel-pull")]
+        if self.pull_mode() {
+            match result.status {
+                1 => self.connection.bind_panel_popout(result),
+                3 | 4 => self.connection.release_panel_popout(result.allocation),
+                _ => Ok(()),
+            }
+            .map_err(|error| format!("pull popout: {error}"))?;
+        }
+        Ok(())
+    }
+
+    /// Whether a frame of this panel is being drawn or shown.
+    pub(super) fn panel_busy(&self, index: usize) -> bool {
+        self.rendering_panel == Some(index) || self.presentations.iter().any(|p| p.panel == index)
+    }
+
+    /// Ask with the frame now on screen, if the button is still there.
+    fn open_popout(&mut self, index: usize, owner: crate::model::ModuleId) -> Result<(), String> {
+        let panel = &mut self.panels[index];
+        let Some(open) = panel.presented.as_ref().and_then(|shown| {
+            let target = shown
+                .targets
+                .iter()
+                .find(|target| target.message == Msg::TogglePopout(owner))?;
+            Some((
+                shown.presentation_epoch,
+                ContentPixelRect {
+                    x: target.x,
+                    y: target.y,
+                    width: target.width,
+                    height: target.height,
+                },
+            ))
+        }) else {
+            return Ok(());
+        };
+        update(&mut panel.model, Msg::TogglePopout(owner));
+        if panel.model.popout != Some(owner) {
+            return Ok(());
+        }
+        self.calendar_request(index, Some(open))
     }
 
     fn calendar_request(
@@ -183,6 +259,16 @@ impl<R: ContentRenderer> ShellService<R> {
 
     pub(super) fn service_calendars(&mut self) -> Result<(), String> {
         for i in 0..self.panels.len() {
+            if let Some((owner, until)) = self.panels[i].calendar.wanted {
+                let busy = self.panel_busy(i);
+                if !busy || Instant::now() >= until {
+                    self.panels[i].calendar.wanted = None;
+                }
+                if !busy {
+                    self.open_popout(i, owner)?;
+                }
+                continue;
+            }
             let p = &self.panels[i];
             if p.calendar.deadline().is_some_and(|at| Instant::now() >= at) {
                 return Err("calendar allocation response timed out".into());
@@ -193,6 +279,11 @@ impl<R: ContentRenderer> ShellService<R> {
                 || p.current.popout.is_some()
                 || self.rendering_panel == Some(i)
                 || self.presentations.iter().any(|work| work.panel == i)
+                // Drawn apart, its pictures must be released before its space.
+                || (self.pull_mode()
+                    && p.resources
+                        .iter()
+                        .any(|slot| slot.popout && slot.state != ResourceState::Free))
             {
                 continue;
             }
@@ -217,6 +308,7 @@ impl<R: ContentRenderer> ShellService<R> {
         else {
             return Ok(false);
         };
+        let busy = self.panel_busy(index);
         let panel = &mut self.panels[index];
         let Some(shown) = &panel.presented else {
             return Ok(false);
@@ -279,15 +371,13 @@ impl<R: ContentRenderer> ShellService<R> {
                     {
                         return Ok(false);
                     }
-                    let anchor = ContentPixelRect {
-                        x: target.x,
-                        y: target.y,
-                        width: target.width,
-                        height: target.height,
-                    };
-                    let epoch = shown.presentation_epoch;
-                    update(&mut panel.model, Msg::TogglePopout(owner));
-                    self.calendar_request(index, Some((epoch, anchor)))?;
+                    if panel.calendar.wanted.take().is_some() {
+                        // A second click takes back the first.
+                    } else if busy {
+                        panel.calendar.wanted = Some((owner, Instant::now() + RESPONSE_TIMEOUT));
+                    } else {
+                        self.open_popout(index, owner)?;
+                    }
                 }
             }
             Msg::CalendarStep(owner, _) | Msg::Dismiss(owner)

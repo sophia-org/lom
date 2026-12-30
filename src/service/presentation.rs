@@ -7,6 +7,8 @@ mod transfer;
 
 #[cfg(feature = "experimental-frame-transactions")]
 mod frames;
+#[cfg(feature = "experimental-panel-pull")]
+mod surfaces;
 #[cfg(feature = "experimental-frame-transactions")]
 pub(super) use frames::FrameOutput;
 
@@ -108,6 +110,29 @@ impl PendingPresentation {
     }
 }
 
+impl Panel {
+    /// Record what is on screen, and so what a click can mean.
+    fn show(&mut self, pending: &PendingPresentation, presentation_epoch: u64, _pull: bool) {
+        #[cfg(feature = "experimental-panel-pull")]
+        let (model, popout) = if _pull {
+            self.pull_shown(pending)
+        } else {
+            (pending.model.clone(), None)
+        };
+        #[cfg(not(feature = "experimental-panel-pull"))]
+        let model = pending.model.clone();
+        self.presented = Some(PresentedPanel {
+            model,
+            #[cfg(feature = "experimental-panel-pull")]
+            popout,
+            candidate_generation: pending.candidate,
+            presentation_epoch,
+            targets: pending.targets.clone(),
+            raster: pending.raster,
+        });
+    }
+}
+
 impl<R: ContentRenderer> ShellService<R> {
     pub(super) fn begin_presentation(
         &mut self,
@@ -149,6 +174,14 @@ impl<R: ContentRenderer> ShellService<R> {
             #[cfg(feature = "diagnostic-cpu-reference")]
             let timing = self.cadence_job();
             let allocation = &self.panels[panel].allocation;
+            #[cfg(feature = "experimental-panel-pull")]
+            if self.pull_mode() {
+                content.targets = self.panels[panel].pull_targets(
+                    update.next,
+                    &model,
+                    Some((slot.popout, &content.targets)),
+                );
+            }
             PendingPresentation {
                 #[cfg(feature = "experimental-frame-transactions")]
                 frame: None,
@@ -324,6 +357,10 @@ impl<R: ContentRenderer> ShellService<R> {
         #[cfg(feature = "experimental-panel-transfer")]
         if self.connection.is_panel_transfer() {
             return self.start_panel_transfer(pending);
+        }
+        #[cfg(feature = "experimental-panel-pull")]
+        if self.lost_popout(pending.panel, pending.slot_index) {
+            return self.abandon_popout(pending);
         }
         if !self.pull_mode() {
             // Neither transport may send a source before ChannelReady.
@@ -641,6 +678,7 @@ impl<R: ContentRenderer> ShellService<R> {
         &mut self,
         outcome: &sophia_shell_protocol::ContentCandidateOutcome,
     ) -> Result<(), String> {
+        let pull = self.pull_mode();
         let pending = self
             .presentations
             .iter()
@@ -651,13 +689,7 @@ impl<R: ContentRenderer> ShellService<R> {
         {
             return Err("Presented names a different pending candidate".into());
         }
-        self.panels[pending.panel].presented = Some(PresentedPanel {
-            model: pending.model.clone(),
-            candidate_generation: pending.candidate,
-            presentation_epoch: outcome.presentation_epoch,
-            targets: pending.targets.clone(),
-            raster: pending.raster,
-        });
+        self.panels[pending.panel].show(pending, outcome.presentation_epoch, pull);
         Ok(())
     }
 
@@ -675,6 +707,18 @@ impl<R: ContentRenderer> ShellService<R> {
                 // The cover can remain for hours. Coalesce changes on this output
                 // until the next retry without delaying other panels or releases.
                 panel.retry_at = Some(Instant::now() + Duration::from_secs(1));
+                return Ok(true);
+            }
+            // Session closed the popout first. Its own notice follows shortly.
+            if self.pull_mode()
+                && pending.update.next.popout.is_some()
+                && [ContentReason::AllocationLost, ContentReason::Stale]
+                    .iter()
+                    .any(|reason| outcome.reason == *reason as u16)
+            {
+                let panel = &mut self.panels[pending.panel];
+                pending.discard_uploads(panel);
+                panel.retry_at = Some(Instant::now() + Duration::from_millis(100));
                 return Ok(true);
             }
             return Err(format!(
@@ -753,6 +797,7 @@ impl<R: ContentRenderer> ShellService<R> {
     fn finish_presentation(&mut self, pending: PendingPresentation) -> Result<(), String> {
         #[cfg(feature = "diagnostic-cpu-reference")]
         let cadence = (pending.panel, pending.candidate, pending.timing);
+        let pull = self.pull_mode();
         let panel = &mut self.panels[pending.panel];
         let raster = pending.raster;
         let indicator_generation = pending.indicator_revision;
@@ -797,13 +842,7 @@ impl<R: ContentRenderer> ShellService<R> {
                 3 - pending.uploads
             );
         }
-        panel.presented = Some(PresentedPanel {
-            model: pending.model,
-            candidate_generation: pending.candidate,
-            presentation_epoch: pending.presentation_epoch,
-            targets: pending.targets,
-            raster: pending.raster,
-        });
+        panel.show(&pending, pending.presentation_epoch, pull);
         #[cfg(feature = "diagnostic-cpu-reference")]
         self.cadence_presented(cadence.0, cadence.1, cadence.2)?;
         #[cfg(feature = "diagnostic-cpu-reference")]

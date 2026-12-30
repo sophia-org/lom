@@ -55,6 +55,19 @@ pub struct Volume {
     pub facts: VolumeFacts,
 }
 
+/// The most that a grant leaves for one popout, in physical pixels.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PopoutRoom {
+    /// Physical over logical pixels.
+    pub scale: (u32, u32),
+    /// Longest width and height.
+    pub extent: (u32, u32),
+    /// Largest area.
+    pub area: u64,
+    /// Click targets for the bar and its popout together.
+    pub targets: usize,
+}
+
 /// Single-owner application state.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Model {
@@ -82,6 +95,8 @@ pub struct Model {
     pub volume: Option<Volume>,
     /// Local calendar/popout intent; this is not native visibility.
     pub popout: Option<ModuleId>,
+    /// What a popout may take up; `None` leaves that to Session's answer.
+    pub popout_room: Option<PopoutRoom>,
     /// Calendar month, always its first day.
     pub month: NaiveDate,
     /// Explicit fixture presentation strings, keyed by configured identity.
@@ -113,6 +128,7 @@ impl Model {
             network: None,
             volume: None,
             popout: None,
+            popout_room: None,
             fixture_values: BTreeMap::new(),
             fixture: false,
         }

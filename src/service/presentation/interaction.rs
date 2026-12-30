@@ -1,8 +1,58 @@
 //! Refresh interaction targets without uploading an unchanged image.
 use super::*;
 
+impl PendingPresentation {
+    /// A commit that names only pictures already on screen.
+    pub(super) fn reused(
+        panel: usize,
+        (slot_index, slot): (usize, ResourceSlot),
+        update: UpdatePlan,
+        targets: Vec<ContentTargetLayout>,
+        raster: RasterSummary,
+        model: Model,
+    ) -> Self {
+        Self {
+            #[cfg(feature = "experimental-frame-transactions")]
+            frame: None,
+            panel,
+            slot_index,
+            resource: ContentResourceId {
+                id: slot.id,
+                generation: slot.generation,
+            },
+            update,
+            discard: false,
+            uploads: 0,
+            upload_bytes: 0,
+            candidate: 0,
+            demand_id: 0,
+            demand_sent_at: None,
+            offer: None,
+            accepted: false,
+            permit: None,
+            content: None,
+            fill: None,
+            raster_reused: true,
+            targets_prepared: false,
+            targets,
+            raster,
+            phase: PresentationPhase::ResourceAccepted,
+            deadline: Instant::now() + RESPONSE_TIMEOUT,
+            presentation_epoch: 0,
+            indicator_revision: model.workspaces.generation,
+            model,
+            #[cfg(feature = "diagnostic-cpu-reference")]
+            timing: Default::default(),
+        }
+    }
+}
+
 impl<R: ContentRenderer> ShellService<R> {
     pub(in crate::service) fn refresh_interaction(&mut self, index: usize) -> Result<(), String> {
+        #[cfg(feature = "experimental-panel-pull")]
+        if self.pull_mode() {
+            return self.refresh_pull(index);
+        }
         let panel = &self.panels[index];
         if panel.calendar.opening()
             || panel.dirty
@@ -48,45 +98,22 @@ impl<R: ContentRenderer> ShellService<R> {
         {
             return Err("interaction refresh lost resident pixels".into());
         }
-        self.presentations.push(PendingPresentation {
-            #[cfg(feature = "experimental-frame-transactions")]
-            frame: None,
-            panel: index,
-            slot_index,
-            resource: ContentResourceId {
-                id: slot.id,
-                generation: slot.generation,
-            },
-            update: UpdatePlan {
-                next: panel.current,
-                jobs: VecDeque::new(),
-                old: VecDeque::new(),
-                tiled: panel.current.placements().count() == 3,
-                inspect_opacity: false,
-            },
-            discard: false,
-            uploads: 0,
-            upload_bytes: 0,
-            candidate: 0,
-            demand_id: 0,
-            demand_sent_at: None,
-            offer: None,
-            accepted: false,
-            permit: None,
-            content: None,
-            fill: None,
-            raster_reused: true,
-            targets_prepared: false,
+        let update = UpdatePlan {
+            next: panel.current,
+            jobs: VecDeque::new(),
+            old: VecDeque::new(),
+            tiled: panel.current.placements().count() == 3,
+            inspect_opacity: false,
+        };
+        let (raster, model) = (presented.raster, panel.model.clone());
+        self.presentations.push(PendingPresentation::reused(
+            index,
+            (slot_index, slot),
+            update,
             targets,
-            raster: presented.raster,
-            phase: PresentationPhase::ResourceAccepted,
-            deadline: Instant::now() + RESPONSE_TIMEOUT,
-            presentation_epoch: 0,
-            indicator_revision: panel.model.workspaces.generation,
-            model: panel.model.clone(),
-            #[cfg(feature = "diagnostic-cpu-reference")]
-            timing: Default::default(),
-        });
+            raster,
+            model,
+        ));
         self.panels[index].interaction_dirty = false;
         self.progressed = true;
         Ok(())

@@ -373,7 +373,8 @@ fn serve<R: ContentRenderer>(
         .ok_or("shell socket path has no parent directory")?;
     #[cfg(feature = "experimental-panel-pull")]
     let capabilities = if entry == Entry::Pull {
-        0x1004_0781
+        // Bar and popout surfaces, exactly. An older Session refuses this login.
+        0x3004_0781
     } else {
         capabilities
     };
