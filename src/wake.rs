@@ -1,51 +1,43 @@
 //! Coalesced worker notifications and deadline-bounded owner waits.
-use std::io;
-use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
+use std::io::{self, Read, Write};
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd};
+use std::os::unix::net::UnixStream;
 use std::sync::{Arc, mpsc::SyncSender};
 use std::time::Duration;
 
-pub(crate) struct Wake(OwnedFd);
+/// A nonblocking socket pair, which every Unix has: readable once notified.
+pub(crate) struct Wake {
+    reader: UnixStream,
+    writer: UnixStream,
+}
 
 impl Wake {
     pub(crate) fn new() -> io::Result<Self> {
-        // SAFETY: eventfd has no pointer arguments; ownership transfers on success.
-        let fd = unsafe { libc::eventfd(0, libc::EFD_CLOEXEC | libc::EFD_NONBLOCK) };
-        if fd < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(Self(unsafe { OwnedFd::from_raw_fd(fd) }))
+        let (reader, writer) = UnixStream::pair()?;
+        reader.set_nonblocking(true)?;
+        writer.set_nonblocking(true)?;
+        Ok(Self { reader, writer })
     }
 
     pub(crate) fn notify(&self) -> io::Result<()> {
-        let value = 1u64;
-        loop {
-            // SAFETY: value is a live eight-byte eventfd counter.
-            let n = unsafe { libc::write(self.0.as_raw_fd(), (&value as *const u64).cast(), 8) };
-            if n == 8 {
-                return Ok(());
-            }
-            let error = io::Error::last_os_error();
-            match error.kind() {
-                io::ErrorKind::Interrupted => continue,
-                io::ErrorKind::WouldBlock => return Ok(()), // Already readable.
-                _ => return Err(error),
-            }
+        match (&self.writer).write_all(&[1]) {
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(()), // Already readable.
+            result => result,
         }
     }
 
     pub(crate) fn clear(&self) -> io::Result<()> {
-        let mut value = 0u64;
+        let mut pending = [0; 64];
         loop {
-            // SAFETY: value is writable for the eventfd's eight-byte read.
-            let n = unsafe { libc::read(self.0.as_raw_fd(), (&mut value as *mut u64).cast(), 8) };
-            if n == 8 {
-                return Ok(());
-            }
-            let error = io::Error::last_os_error();
-            match error.kind() {
-                io::ErrorKind::Interrupted => continue,
-                io::ErrorKind::WouldBlock => return Ok(()),
-                _ => return Err(error),
+            match (&self.reader).read(&mut pending) {
+                // A short read may still leave a newer notice, so read until empty.
+                Ok(1..) => continue,
+                Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
+                Err(error) => match error.kind() {
+                    io::ErrorKind::Interrupted => continue,
+                    io::ErrorKind::WouldBlock => return Ok(()),
+                    _ => return Err(error),
+                },
             }
         }
     }
@@ -53,7 +45,7 @@ impl Wake {
 
 impl AsFd for Wake {
     fn as_fd(&self) -> BorrowedFd<'_> {
-        self.0.as_fd()
+        self.reader.as_fd()
     }
 }
 
@@ -97,21 +89,36 @@ pub(crate) fn interest(fd: BorrowedFd<'_>, events: i16) -> libc::pollfd {
     }
 }
 
-/// Returns true for readiness or interruption, false for an expired timeout.
-pub(crate) fn wait(fds: &mut [libc::pollfd], timeout: Option<Duration>) -> Result<bool, String> {
+#[cfg(not(target_vendor = "apple"))]
+fn poll(fds: &mut [libc::pollfd], timeout: Option<Duration>) -> libc::c_int {
     let time = timeout.map(|duration| libc::timespec {
         tv_sec: duration.as_secs().min(i64::MAX as u64) as libc::time_t,
         tv_nsec: duration.subsec_nanos().into(),
     });
     // SAFETY: fds and the optional timeout remain valid for this synchronous call.
-    let result = unsafe {
+    unsafe {
         libc::ppoll(
             fds.as_mut_ptr(),
             fds.len() as libc::nfds_t,
             time.as_ref().map_or(std::ptr::null(), |value| value),
             std::ptr::null(),
         )
-    };
+    }
+}
+
+/// Apple has no `ppoll`. Round up, so a deadline is never reported early.
+#[cfg(target_vendor = "apple")]
+fn poll(fds: &mut [libc::pollfd], timeout: Option<Duration>) -> libc::c_int {
+    let millis = timeout.map_or(-1, |duration| {
+        i32::try_from(duration.as_nanos().div_ceil(1_000_000)).unwrap_or(i32::MAX)
+    });
+    // SAFETY: fds remain valid for this synchronous call.
+    unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, millis) }
+}
+
+/// Returns true for readiness or interruption, false for an expired timeout.
+pub(crate) fn wait(fds: &mut [libc::pollfd], timeout: Option<Duration>) -> Result<bool, String> {
+    let result = poll(fds, timeout);
     if result < 0 {
         let error = io::Error::last_os_error();
         if error.kind() == io::ErrorKind::Interrupted {

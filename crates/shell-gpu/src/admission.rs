@@ -51,8 +51,8 @@ pub(super) fn check_node(
     let metadata = std::fs::metadata(render_node)
         .map_err(|error| format!("GPU render-node metadata: {error}"))?;
     if !metadata.file_type().is_char_device()
-        || rustix::fs::major(metadata.rdev()) != device_major
-        || rustix::fs::minor(metadata.rdev()) != device_minor
+        || rustix::fs::major(metadata.rdev() as _) != device_major
+        || rustix::fs::minor(metadata.rdev() as _) != device_minor
     {
         return Err("GPU grant does not name the exposed character device".into());
     }
@@ -109,8 +109,8 @@ impl GpuGrant {
             .metadata()
             .map_err(|error| format!("granted GPU render-node identity: {error}"))?;
         if !metadata.file_type().is_char_device()
-            || rustix::fs::major(metadata.rdev()) != self.device_major
-            || rustix::fs::minor(metadata.rdev()) != self.device_minor
+            || rustix::fs::major(metadata.rdev() as _) != self.device_major
+            || rustix::fs::minor(metadata.rdev() as _) != self.device_minor
         {
             return Err("opened GPU render node disagrees with Sophia's grant".into());
         }

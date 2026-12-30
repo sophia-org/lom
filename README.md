@@ -146,6 +146,10 @@ ordering, completion, and evidence.
 - No custom kernel or mandatory GPU bridge is on the critical path; Vello remains a Lom dependency.
 - The [paired implementation plan](docs/notes/plans/pf4er77j-lom-daily-driver-critical-path.md) names Lom and Sophia owners, dependencies and acceptance exits.
 
+Lom also compiles on macOS, where it can check a configuration. It cannot show a
+panel there yet: the shared memory that carries its pixels to Sophia exists only
+on Linux.
+
 Linux builds need a C toolchain, `pkg-config`, and Fontconfig development files
 (`libfontconfig1-dev` on Debian/Ubuntu; `fontconfig-devel` on Void), required by
 upstream Fontique. This build dependency does not enable system-font discovery

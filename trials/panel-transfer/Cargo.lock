@@ -56,7 +56,7 @@ dependencies = [
 [[package]]
 name = "sophia-9p-client"
 version = "0.4.0"
-source = "git+https://github.com/sophia-org/sophia-desktop-sdk-rs?rev=7cf9e10c0619688570d3365f5faabd3dadb4cc37#7cf9e10c0619688570d3365f5faabd3dadb4cc37"
+source = "git+https://github.com/sophia-org/sophia-desktop-sdk-rs?rev=e57b18317d1d72decab464bf72119e0b721f512b#e57b18317d1d72decab464bf72119e0b721f512b"
 dependencies = [
  "rustix",
  "sophia-9p-records",
@@ -66,22 +66,22 @@ dependencies = [
 [[package]]
 name = "sophia-9p-records"
 version = "0.4.0"
-source = "git+https://github.com/sophia-org/sophia-desktop-sdk-rs?rev=7cf9e10c0619688570d3365f5faabd3dadb4cc37#7cf9e10c0619688570d3365f5faabd3dadb4cc37"
+source = "git+https://github.com/sophia-org/sophia-desktop-sdk-rs?rev=e57b18317d1d72decab464bf72119e0b721f512b#e57b18317d1d72decab464bf72119e0b721f512b"
 
 [[package]]
 name = "sophia-desktop-ids"
 version = "0.4.0"
-source = "git+https://github.com/sophia-org/sophia-desktop-sdk-rs?rev=7cf9e10c0619688570d3365f5faabd3dadb4cc37#7cf9e10c0619688570d3365f5faabd3dadb4cc37"
+source = "git+https://github.com/sophia-org/sophia-desktop-sdk-rs?rev=e57b18317d1d72decab464bf72119e0b721f512b#e57b18317d1d72decab464bf72119e0b721f512b"
 
 [[package]]
 name = "sophia-pixel-transfer"
 version = "0.4.0"
-source = "git+https://github.com/sophia-org/sophia-desktop-sdk-rs?rev=7cf9e10c0619688570d3365f5faabd3dadb4cc37#7cf9e10c0619688570d3365f5faabd3dadb4cc37"
+source = "git+https://github.com/sophia-org/sophia-desktop-sdk-rs?rev=e57b18317d1d72decab464bf72119e0b721f512b#e57b18317d1d72decab464bf72119e0b721f512b"
 
 [[package]]
 name = "sophia-ring-transport"
 version = "0.4.0"
-source = "git+https://github.com/sophia-org/sophia-desktop-sdk-rs?rev=7cf9e10c0619688570d3365f5faabd3dadb4cc37#7cf9e10c0619688570d3365f5faabd3dadb4cc37"
+source = "git+https://github.com/sophia-org/sophia-desktop-sdk-rs?rev=e57b18317d1d72decab464bf72119e0b721f512b#e57b18317d1d72decab464bf72119e0b721f512b"
 dependencies = [
  "libc",
  "rustix",
@@ -90,7 +90,7 @@ dependencies = [
 [[package]]
 name = "sophia-shell-protocol"
 version = "0.4.0"
-source = "git+https://github.com/sophia-org/sophia-desktop-sdk-rs?rev=7cf9e10c0619688570d3365f5faabd3dadb4cc37#7cf9e10c0619688570d3365f5faabd3dadb4cc37"
+source = "git+https://github.com/sophia-org/sophia-desktop-sdk-rs?rev=e57b18317d1d72decab464bf72119e0b721f512b#e57b18317d1d72decab464bf72119e0b721f512b"
 dependencies = [
  "sophia-desktop-ids",
 ]
