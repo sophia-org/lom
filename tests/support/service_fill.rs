@@ -123,7 +123,7 @@ impl ContentRenderer for FillRenderer {
 }
 
 /// Scripted Session: present every frame, release each retired resource, and
-/// report the peer-read Offers until `done` or the client disconnects.
+/// report the peer-read Offers until `done`.
 fn present_fills(
     stream: UnixStream,
     done: std::sync::mpsc::Receiver<()>,
@@ -221,6 +221,8 @@ fn present_fills(
             other => panic!("unexpected record: {other:?}"),
         }
     }
+    // An Offer can reach the test before the worker processes our last reply.
+    stream.synchronize();
 }
 
 struct Session<R> {
@@ -319,8 +321,9 @@ impl<R: ContentRenderer> Session<R> {
 
     fn finish(self) -> Vec<(ShellImageMetadata, Vec<u8>)> {
         let _ = self.done.send(());
-        drop(self.service);
+        // Closing the client socket would stop the worker while the peer can still send.
         self.server.join().unwrap();
+        drop(self.service);
         let _ = std::fs::remove_file(&self.path);
         self.images.try_iter().collect()
     }
