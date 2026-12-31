@@ -400,10 +400,12 @@ impl<R: ContentRenderer> ShellService<R> {
                     && panel.model.popout == Some(owner) =>
             {
                 #[cfg(feature = "experimental-panel-pull")]
-                if crate::hover_trial::get()
-                    .is_some_and(|trial| trial.cell == crate::hover_trial::Cell::Both)
-                {
-                    crate::hover_trial::change_look(&mut panel.model);
+                if let Some(trial) = crate::hover_trial::get() {
+                    if trial.cell == crate::hover_trial::Cell::Both {
+                        crate::hover_trial::change_look(&mut panel.model);
+                    } else {
+                        crate::hover_trial::change_days(&mut panel.model);
+                    }
                     panel.dirty = true;
                     return Ok(true);
                 }

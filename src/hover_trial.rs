@@ -1,7 +1,7 @@
 //! Trial only, never merged: measures the delay from a click to a changed picture.
 //!
 //! A comment in the panel configuration turns it on, because the sandbox passes
-//! nothing else through: `// hover-trial <bar|popout|both> [busy] [delay]`.
+//! nothing else through: `// hover-trial <bar|popout|both> [busy] [delay<ms>]`.
 
 use crate::model::Model;
 use std::{
@@ -24,7 +24,7 @@ pub(crate) enum Cell {
 pub(crate) struct Trial {
     pub(crate) cell: Cell,
     pub(crate) busy: bool,
-    pub(crate) delay: bool,
+    pub(crate) delay: Duration,
 }
 
 static TRIAL: OnceLock<Trial> = OnceLock::new();
@@ -48,13 +48,18 @@ fn parse(source: &str) -> Result<Option<Trial>, String> {
             other => return Err(format!("unknown hover trial cell {other:?}")),
         },
         busy: false,
-        delay: false,
+        delay: Duration::ZERO,
     };
     for word in words {
         match word {
             "busy" => trial.busy = true,
-            "delay" => trial.delay = true,
-            other => return Err(format!("unknown hover trial switch {other}")),
+            other => {
+                trial.delay = other
+                    .strip_prefix("delay")
+                    .and_then(|ms| ms.parse().ok())
+                    .map(Duration::from_millis)
+                    .ok_or_else(|| format!("unknown hover trial switch {other}"))?;
+            }
         }
     }
     Ok(Some(trial))
@@ -77,6 +82,25 @@ pub(crate) fn change_look(model: &mut Model) {
     std::mem::swap(&mut style.background, &mut style.selected);
 }
 
+/// The same month a year away and back: new days, but every button stays put.
+pub(crate) fn change_days(model: &mut Model) {
+    let year = chrono::Months::new(12);
+    let next = if model.month > model.time.date_naive() {
+        model.month.checked_sub_months(year)
+    } else {
+        model.month.checked_add_months(year)
+    };
+    model.month = next.expect("the trial's fixed date has neighbours");
+}
+
+/// A fixed date, so the layout is the same on every day of measuring.
+pub(crate) fn fixed_time() -> Option<chrono::DateTime<chrono::FixedOffset>> {
+    get().map(|_| {
+        chrono::DateTime::parse_from_rfc3339("2026-12-15T06:00:00+00:00")
+            .expect("a constant date is valid")
+    })
+}
+
 pub(crate) fn accepted(event: u64) {
     LATEST.store(event, Relaxed);
 }
@@ -90,8 +114,8 @@ pub(crate) fn drawn() -> u64 {
 }
 
 pub(crate) fn wait_before_painting() {
-    if get().is_some_and(|trial| trial.delay) {
-        std::thread::sleep(Duration::from_millis(20));
+    if let Some(trial) = get() {
+        std::thread::sleep(trial.delay);
     }
 }
 
@@ -122,7 +146,9 @@ mod tests {
         let trial = parse("version 1\n// hover-trial both busy\n")
             .unwrap()
             .unwrap();
-        assert!(trial.cell == Cell::Both && trial.busy && !trial.delay);
+        assert!(trial.cell == Cell::Both && trial.busy && trial.delay.is_zero());
+        let trial = parse("// hover-trial bar delay120").unwrap().unwrap();
+        assert_eq!(trial.delay, Duration::from_millis(120));
         assert!(parse("// hover-trial bar delya\n").is_err());
         assert!(parse("// hover-trial\n").unwrap().is_none());
     }

@@ -755,6 +755,10 @@ fn workspace_snapshot(snapshot: &ShellIndicatorSnapshot) -> WorkspaceSnapshot {
 }
 
 fn observed_time() -> DateTime<FixedOffset> {
+    #[cfg(feature = "experimental-panel-pull")]
+    if let Some(fixed) = crate::hover_trial::fixed_time() {
+        return fixed;
+    }
     DateTime::<Utc>::from(SystemTime::now()).fixed_offset()
 }
 
