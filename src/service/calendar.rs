@@ -362,6 +362,14 @@ impl<R: ContentRenderer> ShellService<R> {
                     && panel.calendar.pending.is_none()
                     && panel.model.owns(owner) =>
             {
+                #[cfg(feature = "experimental-panel-pull")]
+                if crate::hover_trial::get()
+                    .is_some_and(|trial| trial.cell == crate::hover_trial::Cell::Bar)
+                {
+                    crate::hover_trial::change_look(&mut panel.model);
+                    panel.dirty = true;
+                    return Ok(true);
+                }
                 if panel.calendar.allocation.is_some() {
                     if panel.model.popout != Some(owner) {
                         return Ok(false);
@@ -391,6 +399,14 @@ impl<R: ContentRenderer> ShellService<R> {
                     && shown.model.popout == Some(owner)
                     && panel.model.popout == Some(owner) =>
             {
+                #[cfg(feature = "experimental-panel-pull")]
+                if crate::hover_trial::get()
+                    .is_some_and(|trial| trial.cell == crate::hover_trial::Cell::Both)
+                {
+                    crate::hover_trial::change_look(&mut panel.model);
+                    panel.dirty = true;
+                    return Ok(true);
+                }
                 update(&mut panel.model, target.message.clone());
                 panel.dirty = true;
             }

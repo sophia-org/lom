@@ -692,6 +692,13 @@ impl<R: ContentRenderer> ShellService<R> {
             return Err("Presented names a different pending candidate".into());
         }
         self.panels[pending.panel].show(pending, outcome.presentation_epoch, pull);
+        #[cfg(feature = "experimental-panel-pull")]
+        if crate::hover_trial::get().is_some_and(|trial| trial.busy) {
+            // Only the bar's clock text moves; the popout shows no seconds.
+            let panel = &mut self.panels[pending.panel];
+            panel.model.time += chrono::Duration::seconds(1);
+            panel.dirty = true;
+        }
         Ok(())
     }
 

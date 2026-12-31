@@ -32,6 +32,8 @@ impl<R: ContentRenderer> ShellService<R> {
         let second = self
             .observed_clock
             .map_or(second, |now| now.timestamp() as u64);
+        #[cfg(feature = "experimental-panel-pull")]
+        let second = crate::hover_trial::get().map_or(second, |_| self.last_second);
         if self.live_model_inputs() && second != self.last_second {
             self.last_second = second;
             let now = observed_time();
@@ -149,6 +151,7 @@ impl<R: ContentRenderer> ShellService<R> {
                     panel.interaction_dirty = false;
                     #[cfg(feature = "experimental-panel-pull")]
                     if self.connection.welcome().selected_revision == 19 {
+                        crate::hover_trial::drawing();
                         panel.began_pull(placement.slot, interaction);
                     }
                 }

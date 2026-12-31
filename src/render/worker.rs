@@ -132,6 +132,8 @@ fn render(
     hosts: &mut RetainedHosts,
     mut job: RenderJob,
 ) -> Result<RenderedContent, String> {
+    #[cfg(feature = "experimental-panel-pull")]
+    crate::hover_trial::wait_before_painting();
     let fill = job.fill.take();
     let identity = job.identity;
     let region = job.region;

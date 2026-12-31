@@ -2,6 +2,8 @@
 
 pub mod cli;
 pub mod config;
+#[cfg(feature = "experimental-panel-pull")]
+mod hover_trial;
 pub mod model;
 pub mod modules;
 #[cfg(feature = "experimental-panel-transfer")]

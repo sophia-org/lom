@@ -287,6 +287,8 @@ pub fn settings() -> Result<(std::ffi::OsString, PanelConfig, crate::config::The
     let config_path = std::env::var_os("SOPHIA_SHELL_CONFIG")
         .ok_or("SOPHIA_SHELL_CONFIG is required for --serve")?;
     let source = super::read(Path::new(&config_path))?;
+    #[cfg(feature = "experimental-panel-pull")]
+    crate::hover_trial::configure(&source)?;
     let (config, theme) = parse_shell_config(&source)
         .map_err(|error| format!("{}:{error}", Path::new(&config_path).display()))?;
     validate_theme(&config, &theme)?;

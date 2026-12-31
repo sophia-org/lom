@@ -385,6 +385,18 @@ impl<R: ContentRenderer> ShellService<R> {
             Err(e) => return Err(format!("frame admission: {e}")),
         };
         self.custody.record(admission);
+        #[cfg(feature = "experimental-panel-pull")]
+        crate::hover_trial::record(format_args!(
+            "event=commit connection_epoch={} candidate_generation={generation} stream={} surface={} shows={}",
+            self.limits.grant.connection_epoch,
+            key.stream_id,
+            match pending.uploads {
+                0 => "none",
+                _ if self.panels[index].resources[pending.slot_index].popout => "popout",
+                _ => "bar",
+            },
+            crate::hover_trial::drawn(),
+        ));
         if let Some(offer) = offer {
             let upload = pending
                 .fill

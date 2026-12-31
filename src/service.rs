@@ -628,11 +628,20 @@ impl<R: ContentRenderer> ShellService<R> {
         action: ContentAction,
         eligible: bool,
     ) -> Result<(), String> {
+        #[cfg(feature = "experimental-panel-pull")]
+        crate::hover_trial::record(format_args!(
+            "event=action event_id={} kind={}",
+            action.event_id, action.kind
+        ));
         let fresh = action.reason == ContentReason::None as u16
             && action.event_id > self.activation_high_water
             && action.grant == self.limits.grant;
         let calendar =
             fresh && self.can_open_calendar() && self.calendar_action(&action, eligible)?;
+        #[cfg(feature = "experimental-panel-pull")]
+        if calendar {
+            crate::hover_trial::accepted(action.event_id);
+        }
         let activation = if fresh && eligible && !calendar {
             self.panels.iter().find_map(|panel| {
                 let presented = panel.presented.as_ref()?;
