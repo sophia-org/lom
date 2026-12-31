@@ -1,0 +1,28 @@
+version 1
+panel "main" {
+    position "top"
+    renderer "cpu"
+    icons #true
+    height 24
+    margin 0 0 0 0
+    popup-gap 5
+    end {
+        clock "clock" {
+            format "%H:%M:%S"
+            format-popup "00:00:00"
+        }
+    }
+}
+
+theme "minimal" {
+    defaults {
+        background "#1c1c1c"
+        selected "#5d2d2d"
+        foreground "#ffffff"
+        active "#6699cc"
+        urgent "#8f0a0a"
+        font-size 13
+        gap 13
+        padding 7
+    }
+}
