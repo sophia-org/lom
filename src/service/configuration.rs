@@ -31,12 +31,18 @@ impl Configuration {
         settings: Option<(u64, &[u8])>,
         theme: Option<(u64, &[u8])>,
     ) -> Option<Document> {
+        let settings = newer(&mut self.seen[0], settings);
+        let theme = newer(&mut self.seen[1], theme);
+        // This runs on every turn, and almost none brings a new version.
+        if settings.is_none() && theme.is_none() {
+            return None;
+        }
         let before = self.resolve();
-        if let Some(bytes) = newer(&mut self.seen[0], settings) {
+        if let Some(bytes) = settings {
             let parsed = self.parse_settings(bytes);
             keep("settings", self.seen[0], parsed, &mut self.settings);
         }
-        if let Some(bytes) = newer(&mut self.seen[1], theme) {
+        if let Some(bytes) = theme {
             let parsed = text(bytes)
                 .and_then(|source| parse_theme(source).map_err(|error| error.to_string()));
             keep("theme", self.seen[1], parsed, &mut self.theme);

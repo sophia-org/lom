@@ -420,8 +420,24 @@ then t028 and t029. Waiting tasks join as Sophia allows them.
 
 t011 waits for Sophia t043. Its contract allows an application's class and never
 a window title, no profile setting grants it, and the running Session does not
-publish it. t014 also needs an agreement with Sophia: Session mounts the one
-configuration file at login, so a file that an editor replaces is not seen.
+publish it. t014 needed Sophia to supply the files again after login, which its
+services role has done since `959f1ae7f`.
+
+**t014 follows edits while Lom runs, from `d812e438b`.** One QEMU guest on
+2026-12-30 ran that commit as a bar on the CPU renderer, with Session from
+`c5ebb270f`. Lom started once. Screenshots after each edit showed:
+
+| Edit | Panel |
+| --- | --- |
+| The shared theme replaced | New background and larger text |
+| A theme that is not valid KDL | No pixel changed, and the log gave line and column |
+| `config` with a different module | The new module, still in the shared theme |
+| `config` with another height | No pixel changed, and the log said that it needs a new login |
+| The shared theme deleted | No pixel changed |
+
+That is one boot with one output. It shows no lock, no popout open during an edit,
+no GPU renderer, no edit through a link and no physical desktop. Unit tests cover
+the closed popout.
 
 | Task | Adds | Exit |
 | --- | --- | --- |

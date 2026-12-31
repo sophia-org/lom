@@ -209,7 +209,8 @@ session {
 - An open popout closes when something changes.
 - Without these grants, Lom reads `config` once, at login.
 
-On Linux a saved change arrives by itself. On other hosts, run Sophia's
+On Linux a saved change arrives by itself, unless the path in the profile is a link
+and you edit the file it points to. Then, and on other hosts, run Sophia's
 `reload-profile`. A change made while the screen is locked waits for the unlock.
 
 Lom connects to Sophia's services whenever Sophia offers them, even if the panel
