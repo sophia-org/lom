@@ -11,7 +11,7 @@ use sophia_service_client::protocol::{Action, BatteryFacts, NetworkFacts, System
 #[derive(Clone, Debug, PartialEq)]
 pub enum Msg {
     /// Replace all configured module owners; delayed results cannot target replacements.
-    ReplaceConfiguration(crate::config::PanelConfig),
+    ReplaceConfiguration(crate::config::PanelConfig, crate::config::Theme),
     /// Allocation was refused or the parent was withdrawn; clears matching local intent.
     PopoutRejected(ModuleId),
     /// Establish a new source epoch; clears stale source observations.
@@ -78,13 +78,14 @@ pub enum Effect {
 /// Reduce one ordered message. Rejected stale work produces no effect.
 pub fn update(model: &mut Model, message: Msg) -> Vec<Effect> {
     match message {
-        Msg::ReplaceConfiguration(config) => {
+        Msg::ReplaceConfiguration(config, theme) => {
             let Some(generation) = model.generation.checked_add(1) else {
                 return Vec::new();
             };
             let effects = close(model);
             model.generation = generation;
             model.config = config;
+            model.theme = theme;
             model.fixture_values.clear();
             effects
         }

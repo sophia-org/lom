@@ -17,7 +17,7 @@ experimental-panel-sheet = ["dep:lom", "dep:rustix", "dep:sophia-9p-client", "de
 [target.'cfg(target_os = "linux")'.dependencies]
 lom = { path = "../..", features = ["experimental-panel-sheet"], optional = true }
 rustix = { version = "1.1", default-features = false, features = ["std", "event", "fs", "net"], optional = true }
-sophia-9p-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "df5a3ce8e8f3a37beb1dafc26425ea8cf3e38482", optional = true }
-sophia-launch-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "df5a3ce8e8f3a37beb1dafc26425ea8cf3e38482", optional = true }
-sophia-shell-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "df5a3ce8e8f3a37beb1dafc26425ea8cf3e38482", features = ["experimental-panel-sheet"], optional = true }
-sophia-shell-protocol = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "df5a3ce8e8f3a37beb1dafc26425ea8cf3e38482", optional = true }
+sophia-9p-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "0bbd4a61b9440908d4cc37dad09b6fee2a8f38dd", optional = true }
+sophia-launch-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "0bbd4a61b9440908d4cc37dad09b6fee2a8f38dd", optional = true }
+sophia-shell-client = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "0bbd4a61b9440908d4cc37dad09b6fee2a8f38dd", features = ["experimental-panel-sheet"], optional = true }
+sophia-shell-protocol = { git = "https://github.com/sophia-org/sophia-desktop-sdk-rs", rev = "0bbd4a61b9440908d4cc37dad09b6fee2a8f38dd", optional = true }

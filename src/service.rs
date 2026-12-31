@@ -3,6 +3,7 @@
 #[cfg(feature = "diagnostic-cpu-reference")]
 mod cadence;
 mod calendar;
+mod configuration;
 mod custody;
 mod image;
 mod observations;
@@ -274,6 +275,7 @@ pub struct ShellService<R> {
     observed_clock: Option<DateTime<FixedOffset>>,
     latest_indicators: Option<ShellIndicatorSnapshot>,
     system: Option<SystemReader>,
+    configuration: configuration::Configuration,
     pending_content: VecDeque<(TransactionId, ShellContentRecord)>,
     lifecycle: ContentLifecycle,
     rendering_revision: u64,
@@ -403,6 +405,7 @@ impl<R: ContentRenderer> ShellService<R> {
             stop_wake,
             connection,
             custody: Default::default(),
+            configuration: configuration::Configuration::new(&config, &theme),
             config,
             theme,
             renderer,

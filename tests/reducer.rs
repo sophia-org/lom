@@ -65,10 +65,10 @@ fn calendar_handles_leap_year_and_year_rollover() {
 fn stale_module_results_cannot_update_a_replacement() {
     let mut model = support::model();
     let id = model.module_id(5);
-    let config = model.config.clone();
+    let (config, theme) = (model.config.clone(), model.theme.clone());
     update(&mut model, Msg::TogglePopout(id));
     assert_eq!(
-        update(&mut model, Msg::ReplaceConfiguration(config)),
+        update(&mut model, Msg::ReplaceConfiguration(config, theme)),
         vec![Effect::WithdrawPopout(id)]
     );
     let before = model.clone();

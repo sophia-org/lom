@@ -1,7 +1,7 @@
 //! Protected production entry point; protocol ownership lives in `service`.
 
 use crate::{
-    config::{ModuleKind, PanelConfig, Renderer, parse_shell_config},
+    config::{PanelConfig, Renderer, parse_shell_config},
     render::{GpuGrant, RendererWorker},
     runtime::validate_theme,
     service::{ContentRenderer, ShellService},
@@ -406,20 +406,9 @@ fn serve<R: ContentRenderer>(
     );
     let renderer = start(connection.connection_epoch(), dma, renderer, stop)?;
     stop.check()?;
-    // Holding a reader connection makes the provider sample, so only a panel
-    // that shows the figures opens one.
-    let services = std::env::var_os("SOPHIA_SERVICE_9P_SOCKET").filter(|_| {
-        config.modules.iter().any(|module| {
-            matches!(
-                module.kind,
-                ModuleKind::SysInfo
-                    | ModuleKind::Battery
-                    | ModuleKind::Volume
-                    | ModuleKind::Network
-                    | ModuleKind::ControlCenter
-            )
-        })
-    });
+    // The environment does not say which services are granted. The theme and
+    // settings matter to every panel, so every panel connects.
+    let services = std::env::var_os("SOPHIA_SERVICE_9P_SOCKET");
     let mut service = ShellService::new_until_stopped(
         connection,
         config,

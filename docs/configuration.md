@@ -181,6 +181,41 @@ GTK's hover/pressed selector cascade, transitions, arbitrary font selection or
 all of ironbar's typography options. Fixture styling is not evidence of an
 admitted pointer/hover stream.
 
+## Changing the look and modules while Lom runs
+
+Lom can follow its `config` file and one theme shared by the whole session. Grant
+both in the Sophia profile:
+
+```kdl
+session {
+    theme "/absolute/path/to/theme.kdl"
+    shell-component "panel" "bar" {
+        executable "/absolute/path/to/lom"
+        config "/absolute/path/to/shell.kdl"
+        services "theme" "settings"
+    }
+}
+```
+
+- `settings` lets Lom see later edits to `config`. The modules, icons, theme and
+  `popup-gap` change at once.
+- `renderer`, the image source, `position`, `height` and `margins` are fixed at
+  login. Lom refuses the whole file if one of them differs.
+- `theme` is a theme file as described above. It replaces the whole theme in
+  `config`. An `instance` that this panel does not have is ignored, because it may
+  belong to another panel.
+- A file with an error changes nothing. Lom keeps the last good version and writes
+  a `lom_config` line with the reason to its log.
+- An open popout closes when something changes.
+- Without these grants, Lom reads `config` once, at login.
+
+On Linux a saved change arrives by itself. On other hosts, run Sophia's
+`reload-profile`. A change made while the screen is locked waits for the unlock.
+
+Lom connects to Sophia's services whenever Sophia offers them, even if the panel
+shows no figures. A service that is granted but not shown is therefore still
+sampled, so grant only what the panel uses.
+
 ## Explicit fixture input
 
 `preview` requires a separate fixture file. This input never executes a command,

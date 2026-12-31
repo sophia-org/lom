@@ -5,7 +5,7 @@ use crate::model::Volume;
 use crate::update::{Msg, update};
 use sophia_9p_client::{pipeline::Pipeline, records::Fid};
 use sophia_service_client::{
-    Error, Session,
+    Error, Object, Session,
     protocol::{Action, BatteryFacts, NetworkFacts, Profile, State, SystemFacts},
 };
 
@@ -84,6 +84,17 @@ impl SystemReader {
         })
     }
 
+    /// The newest versions of the panel's settings and the session's theme.
+    fn documents(&self) -> [Option<(u64, &[u8])>; 2] {
+        [self.session.settings(), self.session.theme()].map(|object| match object {
+            Some(Object {
+                state: State::Available(contents),
+                ..
+            }) => Some((contents.version, contents.bytes)),
+            _ => None,
+        })
+    }
+
     /// Sent at the next turn, once. A newer choice replaces one still waiting.
     pub(super) fn change_volume(&mut self, target: u64, action: Action) {
         self.wanted = Some((target, action));
@@ -123,6 +134,12 @@ impl<R: ContentRenderer> ShellService<R> {
         });
         if !self.live_model_inputs() {
             return;
+        }
+        if let Some(reader) = &self.system {
+            let [settings, theme] = reader.documents();
+            if let Some(document) = self.configuration.offer(settings, theme) {
+                self.configure(document);
+            }
         }
         for panel in &mut self.panels {
             panel.dirty |= observe(&mut panel.model, &facts);

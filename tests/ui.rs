@@ -387,7 +387,7 @@ fn calendar_buttons_belong_to_the_presented_clock_and_have_distinct_ids() {
         [Effect::WithdrawPopout(clock)]
     );
     assert!(popup.scene_and_targets().1.is_empty());
-    popup.apply(Msg::ReplaceConfiguration(open.config));
+    popup.apply(Msg::ReplaceConfiguration(open.config, open.theme));
     let successor = popup.model().module_id(5);
     popup.apply(Msg::TogglePopout(successor));
     let month = popup.model().month;
